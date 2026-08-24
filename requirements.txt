@@ -7,4 +7,5 @@ pyyaml
 pandas
 matplotlib
 scipy
+albumentations   # 表② 測試端擾動用，第三方標準庫，見 src/perturb.py
 hyperlpr3   # 選用：僅 src/viz_detections.py 的車牌文字視覺化用，第三方預訓練模型，不是本專案訓練的東西

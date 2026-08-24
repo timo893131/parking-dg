@@ -117,6 +117,30 @@ CCPD = "/kaggle/temp/ccpd"   # 解壓後的目錄，不是 /kaggle/input 底下�
 
 ---
 
+## Cell 5b — 跨擾動評估（表②，約 10–20 分鐘）
+
+測試端擾動用第三方 `albumentations`（`src/perturb.py`），**不是**本專案的 DDA，訓練權重完全不變。
+只取 val 集前 300 張（固定子集，可重現），5 維 × 3 強度共 15 種組合，用表①已經算出的
+`test_base` mAP@0.5 當作「無擾動」參考點。
+
+```python
+import json
+
+!pip install -q albumentations
+
+base_map50 = json.load(open("results/baseline_eval.json"))["rows"][0]["map50"]
+print("base_map50 (test_base):", base_map50)
+
+!python -m src.eval_degradation \
+    --weights runs/baseline/weights/best.pt \
+    --ds /kaggle/working/ds \
+    --exp baseline --out results/ \
+    --n-images 300 \
+    --base-map50 {base_map50}
+```
+
+---
+
 ## Cell 6 — 打包下載
 
 ```python
