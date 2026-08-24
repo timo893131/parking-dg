@@ -25,9 +25,9 @@
 - 週四 18:00 之後修改 src/ 下的任何檔案
 
 ## 目前狀態
-（每天更新這一節）
-- [ ] D0 環境與 smoke
-- [ ] D1 baseline 訓練
-- [ ] D2 表①②
-- [ ] D3 表③④⑤
-- [ ] D4 包裝
+（每天更新這一節，2026-08-24 更新）
+- [x] D0 環境與 smoke —— conda env `parking-dg`、GitHub private repo（timo893131/parking-dg）、8 個 agent + 3 個 command 就緒，`make smoke` 在 MPS 上 31.3s 綠燈
+- [ ] D1 baseline 訓練 —— **進行中**：Kaggle T4 kernel `timchen8931/parking-dg` 正在跑 Cell 4（訓練），CCPD 資料已用 `binh234/ccpd2019` 正確轉換（train 20000 / val 2000 / 8 個 test 子集各 2000），sanity 健檢發現 7 個測試子集彼此有少量重疊（1–4%），判定為 CCPD 官方子集本身非互斥的已知特性、非訓練污染（train/val 跟所有 test 子集零重複），不影響訓練有效性，已決定不中斷。尚未拿到 `best.pt`
+- [ ] D2 表①② —— 待 D1 的 `results.zip` 下載回本機後，跑 `eval-analyst`
+- [ ] D3 表③④⑤ —— 未開始
+- [ ] D4 包裝 —— 未開始
