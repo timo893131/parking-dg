@@ -25,6 +25,29 @@
 | **最高差異化** | **表⑤ 場域風險預檢** —— 直接對到 SI 的派工成本，見 §3.4 |
 | 花費 | **0 元** |
 
+### 0.2 資源校正（2026-08-24，實機環境檢查結果）
+
+在本機實際跑過環境檢查與 D0 骨架建置後，與 §2 的假設有幾點落差，記錄於此：
+
+| 項目 | 計畫假設 | 實測結果 | 影響 |
+|---|---|---|---|
+| 內顯空間 | 40GB 可用 | APFS 容器 245GB，**已用 91.7%，僅約 20GB 可用** | 仍大於本機需求（~9GB，見 §2.4），不阻塞；但重跑降級方案 B2（本機應急訓練）前務必先 `df -H` 複查，不要預設有 40GB 餘裕 |
+| 外接 1TB SSD | 假設已接上待命 | 本次檢查**未偵測到**（`diskutil list` 只看到內顯與一個無關的小型磁碟映像） | Phase 1 不受影響。若要用外接 SSD 做 checkpoint 備份或觸發降級方案 B2，需要先實際接上並確認掛載 |
+| RAM | 16GB | 確認 16GB（`hw.memsize` = 17179869184） | 與計畫一致 |
+| GPU | 無 CUDA，MPS | 確認：M3 arm64，`torch.backends.mps.is_available() == True` | 與計畫一致，TensorRT/INT8 一律只能在 Kaggle T4 上做 |
+| Python 環境管理 | 未指定工具 | 機器上**沒有 Homebrew / pyenv / uv / gh / kaggle CLI**；有 Anaconda（`base` py3.13、既有 `work` env py3.11） | 選擇**新建獨立 conda env `parking-dg`（python 3.11.15, arm64）**，不動既有 `work` env，避免套件版本衝突。已裝 `requirements.txt`（torch 2.13.0 + MPS 可用、ultralytics 8.4.127）|
+| GitHub / Kaggle 帳號 | D0 步驟 1–2 由「你」執行 | 本機沒有 `gh`／`kaggle` CLI 也沒有既有登入憑證 | **這兩步仍需要你手動做**：建立 GitHub private repo 並 push（本機 git repo 已 `git init` 完成，尚未設定 remote）；Kaggle 註冊/驗證手機/收藏 CCPD dataset。Agent 不會代為建立需要你身分憑證的外部資源 |
+| `.gitignore` | `data/` 用來排除原始資料 | **實測發現 bug**：無前導斜線的 `data/` 會比對到任何路徑下同名目錄，導致 `src/data/`（data-eng 的原始碼）被整批排除在 git 之外 | 已修正為 `/data/`，僅排除根目錄的資料夾；已重新 `git add` 確認 `src/data/*.py` 現在有進版控 |
+
+**已完成的 D0 骨架（本次執行）**：
+- `git init` + 兩次本機 commit（尚未設定 GitHub remote，push 待你建好 repo 後執行）
+- `.claude/agents/{data-eng,dda-lab,train-ops,eval-analyst,edge-bench,site-risk,exp-auditor,pitch-writer}.md`（§5.1–5.8 原文照錄）
+- `.claude/commands/{smoke,kaggle-pack,daily}.md`
+- 根目錄 `CLAUDE.md`（§6 原文，補充了 conda env 啟動指令）
+- **D0 DoD 已驗證**：`make synth` → `make smoke` 在 conda env `parking-dg` 下、`device=mps`、**31.3 秒**完成（門檻 3 分鐘），`runs/smoke/meta.json` 內 `git_hash` 為真實 commit hash（非 `unknown`）
+
+**尚未建立、留給對應 agent 在 D1+ 執行**：`src/dda/`、`src/risk.py`、`src/export.py`、`src/bench.py`、`configs/exp_dda.yaml`、`notebooks/kaggle_runner.ipynb`、`deliverables/`、`tests/`——這些是 Phase 2 的產出，Phase 1 骨架跑通前先不生成空殼，避免出現「半成品」誤導。
+
 ### 0.1 兩階段開發（v1.2 變更）
 
 **Phase 1 — Walking Skeleton（D0 晚 → D1）：先讓整條路跑通，不碰任何方法。**
