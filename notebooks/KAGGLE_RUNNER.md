@@ -35,14 +35,16 @@
 ## Cell 2 — 取得程式碼
 
 ```python
+from kaggle_secrets import UserSecretsClient
 import os
-os.environ["GH"] = "ghp_你的_token"      # repo 設 private 就需要；public 可省略
-!git clone -q https://$GH@github.com/<你的帳號>/parking-dg /kaggle/working/repo
+
+os.environ["GH"] = UserSecretsClient().get_secret("GH_TOKEN")
+!git clone -q https://$GH@github.com/timo893131/parking-dg /kaggle/working/repo
 %cd /kaggle/working/repo
 !pip install -q ultralytics
 ```
 
-> Token 建議放 **Add-ons → Secrets**，不要硬寫在 cell 裡。
+需要先在 **Add-ons → Secrets** 加一個名稱為 `GH_TOKEN`、值是你 GitHub token 的 secret，並勾選讓這個 notebook 存取，這個 cell 才讀得到。
 
 ---
 
