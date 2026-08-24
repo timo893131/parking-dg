@@ -27,8 +27,8 @@
 ## 目前狀態
 （每天更新這一節，2026-08-24 更新）
 - [x] D0 環境與 smoke —— conda env `parking-dg`、GitHub private repo（timo893131/parking-dg）、8 個 agent + 3 個 command 就緒，`make smoke` 在 MPS 上 31.3s 綠燈
-- [x] D1 baseline 訓練 —— **完成**。Kaggle T4，YOLO11n，30 epochs，CCPD-Base 20000 train / 2000 val，耗時 6377s。`runs/baseline/weights/best.pt` 已下載回本機（未進 git，依 `.gitignore`）。獨立重新驗證過 `results/ccpd_manifest.json`：train/val 與 8 個 test_* 子集零重複，表①可信
+- [x] D1 baseline 訓練 —— **完成**。Kaggle T4，YOLO11n，30 epochs，CCPD-Base 20000 train / 2000 val，耗時 6377s。`runs/baseline/weights/best.pt`（5.4MB）已 force-add 進 git（例外，見 `.gitignore` 旁的說明 commit），這樣 Kaggle session 重整後不用重訓也能繼續跑後續評估。獨立重新驗證過 `results/ccpd_manifest.json`：train/val 與 8 個 test_* 子集零重複，表①可信
 - [x] D2 表① —— `reports/table1_domain_gap.md` 已產出（Base mAP@0.5=0.995，各子集落差 -4.5%~+0.0%），另外做了真實偵測視覺化網格（`results/figs/baseline_detections_grid.png`，含第三方 OCR〔hyperlpr3〕標註車牌文字，非本專案訓練）
-- [ ] D2 表② —— **程式已完成，還沒在 Kaggle 上跑**。修正了先前的錯誤認知：表② 用第三方 `albumentations` 做測試端擾動（`src/perturb.py` + `src/eval_degradation.py`），**不需要** `src/dda/` 模組（那是選配的表③ 訓練期 DDA，跟表② 無關，見 PROJECT_PLAN.md §0.1 v1.2）。本機結構測試已通過，並修掉一個真實效能問題（`RandomFog` 在原始解析度下每張圖約 8 秒，2000×3 會跑 13+ 小時，已用降/升取樣修到可接受速度）。下一步：在 Kaggle notebook 跑 `notebooks/KAGGLE_RUNNER.md` 的 **Cell 5b**
+- [x] D2 表② —— **完成**。`reports/table2_degradation.md` + `results/figs/baseline_table2_degradation.png`。用第三方 `albumentations` 做測試端擾動（`src/perturb.py` + `src/eval_degradation.py`，**不需要** `src/dda/`，那是選配表③ 用的訓練期 DDA，見 PROJECT_PLAN.md §0.1 v1.2）。val 集固定前 300 張。結果：低光 L3 崩最重（0.995→0.168），雨/感測器雜訊 L3 掉到 ~0.82-0.83，霧最溫和；運動模糊 mAP@0.5 三個強度都持平 0.995 但 mAP@0.5:0.95 有單調下降（0.670/0.661/0.650），是 IoU=0.5 門檻寬鬆的合理現象，不是 bug
 - [ ] D3 表③④⑤ —— 未開始
 - [ ] D4 包裝 —— 未開始
