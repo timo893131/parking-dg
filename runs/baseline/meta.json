@@ -1,0 +1,36 @@
+{
+  "config": {
+    "seed": 0,
+    "model": "yolo11n.pt",
+    "imgsz": 640,
+    "epochs": 30,
+    "batch": 16,
+    "workers": 4,
+    "patience": 100,
+    "device": "auto",
+    "ds_root": "/kaggle/working/ds",
+    "train_split": "train",
+    "val_split": "val",
+    "smoke": {
+      "epochs": 2,
+      "imgsz": 640,
+      "batch": 8,
+      "workers": 2,
+      "ds_root": "workspace/ds_synth"
+    },
+    "name": "baseline"
+  },
+  "env": {
+    "python": "3.12.13",
+    "platform": "linux",
+    "git_hash": "e675fa8",
+    "torch": "2.10.0+cu128",
+    "cuda_available": true,
+    "gpu": "Tesla T4",
+    "mps_available": false,
+    "ultralytics": "8.4.127"
+  },
+  "device": "0",
+  "elapsed_sec": 6376.9,
+  "smoke": false
+}
