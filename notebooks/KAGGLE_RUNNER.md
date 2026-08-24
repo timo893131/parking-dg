@@ -25,10 +25,13 @@
 
 ```python
 !nvidia-smi --query-gpu=name,memory.total --format=csv
-!ls /kaggle/input/
+!find /kaggle/input -maxdepth 5
 ```
 
 確認顯示的是 **Tesla T4**。若是 P100，回設定改掉重開。
+
+**Kaggle 掛載路徑不保證是 `/kaggle/input/<slug>/`**（近期已觀察到 `/kaggle/input/datasets/<owner>/<slug>/...` 這種巢狀格式）。
+用上面 `find` 的輸出親眼確認 `CCPD2019.tar.xz` 真的在裡面、而且大小接近 13GB，**不要只看資料夾名稱有沒有出現就當作掛對了**——本次就是掛到一個 20KB 的同名空 dataset 卻沒發現。
 
 ---
 
@@ -54,9 +57,19 @@ os.environ["GH"] = UserSecretsClient().get_secret("GH_TOKEN")
 用 `/kaggle/temp`（暫存空間，額度比 `/kaggle/working` 大，但 session 結束會清空，沒關係，反正資料本來就不該落地保存）：
 
 ```python
+import glob
 import os
+
+matches = glob.glob("/kaggle/input/**/CCPD2019.tar.xz", recursive=True)
+assert matches, (
+    "找不到 CCPD2019.tar.xz。請確認 Add Input 掛的是 binh234/ccpd2019（13.16GB），"
+    "不是同名的其他 dataset，並回頭看 Cell 1 的 find 輸出。"
+)
+CCPD_TAR = matches[0]
+print("找到:", CCPD_TAR, f"({os.path.getsize(CCPD_TAR) / 1e9:.2f} GB)")
+
 os.makedirs("/kaggle/temp/ccpd", exist_ok=True)
-!tar -xf /kaggle/input/ccpd2019/CCPD2019.tar.xz -C /kaggle/temp/ccpd
+!tar -xf {CCPD_TAR} -C /kaggle/temp/ccpd
 !ls /kaggle/temp/ccpd          # 應該看到 ccpd_base / ccpd_db / ccpd_fn / ccpd_rotate /
                                 # ccpd_tilt / ccpd_weather / ccpd_blur / ccpd_challenge 等資料夾
 ```
