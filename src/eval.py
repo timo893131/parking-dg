@@ -62,6 +62,67 @@ def eval_split(model, ds_root: Path, split: str, tmp_dir: Path, imgsz: int, devi
     }
 
 
+PALETTE = {
+    "bar": "#4C6C8C",       # 單色系主色：石板藍
+    "base": "#9AA5B1",      # Base 參考值：中性灰，跟其他子集區隔開
+    "accent": "#D9622B",    # 強調色：標出落差最大的子集
+    "text": "#26313C",
+}
+
+
+def render_figure(rows: list[dict], exp: str, src_json: Path, env: dict, out_path: Path) -> None:
+    """畫 table1 長條圖：mAP@0.5 per 子集，標出落差最大的子集。"""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    plt.rcParams["font.size"] = 12
+    plt.rcParams["font.sans-serif"] = ["Heiti TC", "Songti TC", "Arial Unicode MS", "DejaVu Sans"]
+    plt.rcParams["axes.unicode_minus"] = False
+
+    ordered = [r for s in ORDER for r in rows if r["split"] == s]
+    labels = [LABELS.get(r["split"], r["split"]).split("（")[0] for r in ordered]
+    values = [r["map50"] for r in ordered]
+
+    non_base = [(i, r) for i, r in enumerate(ordered) if r["split"] != "test_base"]
+    worst_idx = min(non_base, key=lambda t: t[1]["map50"])[0] if non_base else None
+
+    colors = []
+    for i, r in enumerate(ordered):
+        if r["split"] == "test_base":
+            colors.append(PALETTE["base"])
+        elif i == worst_idx:
+            colors.append(PALETTE["accent"])
+        else:
+            colors.append(PALETTE["bar"])
+
+    fig, ax = plt.subplots(figsize=(10, 5.5))
+    bars = ax.bar(labels, values, color=colors, width=0.6)
+
+    for bar, v in zip(bars, values):
+        ax.text(bar.get_x() + bar.get_width() / 2, v + 0.01, f"{v:.3f}",
+                 ha="center", va="bottom", fontsize=12, color=PALETTE["text"])
+
+    ax.set_ylim(0, 1.08)
+    ax.set_ylabel("mAP@0.5", fontsize=13)
+    ax.set_title(f"表① 場域落差 — {exp}（YOLO11n, CCPD-Base 訓練）", fontsize=14, pad=14)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.tick_params(axis="x", labelsize=12, rotation=20)
+    ax.tick_params(axis="y", labelsize=12)
+
+    fig.text(0.01, 0.01,
+              f"來源: {src_json.name}  commit: {env.get('git_hash', 'unknown')}  "
+              f"灰=Base 參考　橘=落差最大子集",
+              fontsize=9, color=PALETTE["text"])
+
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+
+
 def render_table(rows: list[dict], exp: str, src_json: Path, env: dict) -> str:
     base = next((r for r in rows if r["split"] == "test_base"), None)
     out = [
@@ -94,15 +155,41 @@ def render_table(rows: list[dict], exp: str, src_json: Path, env: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def regenerate_from_json(json_path: Path) -> None:
+    """不重新跑推論，只從既有的 <exp>_eval.json 重畫表格與圖。
+    用途：本機沒有 GPU/資料集，但想重畫圖表樣式時使用。數字仍完全來自該 json。
+    """
+    d = json.loads(json_path.read_text(encoding="utf-8"))
+    exp, env, rows = d["exp"], d["env"], d["rows"]
+
+    rep = REPO_ROOT / "reports" / "table1_domain_gap.md"
+    rep.parent.mkdir(parents=True, exist_ok=True)
+    rep.write_text(render_table(rows, exp, json_path, env), encoding="utf-8")
+
+    fig_p = REPO_ROOT / "results" / "figs" / f"{exp}_table1_domain_gap.png"
+    render_figure(rows, exp, json_path, env, fig_p)
+
+    print(f"[eval] 已從 {json_path} 重新產生：\n  {rep}\n  {fig_p}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="跨子集評估")
-    ap.add_argument("--weights", required=True)
+    ap.add_argument("--weights", required=False)
     ap.add_argument("--ds", default="workspace/ds")
     ap.add_argument("--exp", default=None, help="實驗名稱，預設由權重路徑推斷")
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--device", default=None)
     ap.add_argument("--out", default="results")
+    ap.add_argument("--from-json", default=None,
+                     help="不重新推論，直接從既有 <exp>_eval.json 重畫表格與圖")
     args = ap.parse_args()
+
+    if args.from_json:
+        regenerate_from_json(Path(args.from_json))
+        return
+
+    if not args.weights:
+        raise SystemExit("--weights 為必填（除非用 --from-json）")
 
     ds_root = Path(args.ds)
     exp = args.exp or Path(args.weights).parent.parent.name
@@ -142,7 +229,10 @@ def main() -> None:
     rep.parent.mkdir(parents=True, exist_ok=True)
     rep.write_text(render_table(rows, exp, json_p, env), encoding="utf-8")
 
-    print(f"\n[eval] 完成。\n  {json_p}\n  {rep}")
+    fig_p = REPO_ROOT / "results" / "figs" / f"{exp}_table1_domain_gap.png"
+    render_figure(rows, exp, json_p, env, fig_p)
+
+    print(f"\n[eval] 完成。\n  {json_p}\n  {rep}\n  {fig_p}")
 
 
 if __name__ == "__main__":
