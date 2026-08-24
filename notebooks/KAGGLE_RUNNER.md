@@ -1,11 +1,22 @@
 # Kaggle 執行手冊
 
+## 資料集（已用 Kaggle API 確認，2026-08-24）
+
+用 `kaggle datasets list -s CCPD` 搜尋並用 `kaggle datasets metadata` 核對後，推薦：
+
+| 優先 | ref | 大小 | 授權 | 備註 |
+|---|---|---|---|---|
+| **主要** | `binh234/ccpd2019` | 13.16GB（單一 `CCPD2019.tar.xz`） | CC0-1.0 | 994 下載 / 7 票；description 內附的檔名範例與本 repo `ccpd_to_yolo.py` docstring 完全一致，確認是同一套官方 CCPD2019 |
+| 備援 | `hrishirajdevsarmah/ccpd2019` | 同一顆 13.16GB 檔（同 byte size，應是同一份原檔的鏡像） | MIT | usabilityRating 1.0，但只有 269 下載 / 1 票 |
+
+⚠️ **兩者都只是一個沒解壓的 `.tar.xz`，不是預先解壓好的資料夾**。掛載進 `/kaggle/input/` 後看到的只有這一個檔案，`ccpd_to_yolo.py` 的 `find_subset_dirs()` 期待的是已解壓的 `ccpd_base/`、`ccpd_db/`... 資料夾，所以**執行轉換前必須先解壓**（見下方 Cell 3 前的解壓步驟）。
+
 ## 設定（每次開 notebook 都要確認）
 
 1. 右側 **Settings → Accelerator → `GPU T4 x2`**
    ⚠️ **不要選 P100**。P100 沒有 Tensor Core，後續 INT8 benchmark 做不出對照。
 2. **Internet → On**（要 clone repo 與抓 `yolo11n.pt`）
-3. **Add Input → Datasets → 搜尋 `CCPD`**，掛載後路徑會像 `/kaggle/input/ccpd-...`
+3. **Add Input → Datasets → 搜尋 `CCPD`**，掛載上表的 `binh234/ccpd2019`，路徑會是 `/kaggle/input/ccpd2019/CCPD2019.tar.xz`
 4. 長時間訓練用 **Save Version → Save & Run All (Commit)** 背景執行，關掉瀏覽器也會繼續跑
 
 ---
@@ -35,10 +46,26 @@ os.environ["GH"] = "ghp_你的_token"      # repo 設 private 就需要；public
 
 ---
 
-## Cell 3 — 轉資料集（約 5–10 分鐘）
+## Cell 3a — 解壓 CCPD（約 5–10 分鐘，只需做一次）
+
+`/kaggle/input` 是唯讀掛載，且裡面是**未解壓**的 `.tar.xz`，必須先解壓到有寫入權限的地方。
+用 `/kaggle/temp`（暫存空間，額度比 `/kaggle/working` 大，但 session 結束會清空，沒關係，反正資料本來就不該落地保存）：
 
 ```python
-CCPD = "/kaggle/input/<掛載進來的資料夾名>"   # 依實際情況改
+import os
+os.makedirs("/kaggle/temp/ccpd", exist_ok=True)
+!tar -xf /kaggle/input/ccpd2019/CCPD2019.tar.xz -C /kaggle/temp/ccpd
+!ls /kaggle/temp/ccpd          # 應該看到 ccpd_base / ccpd_db / ccpd_fn / ccpd_rotate /
+                                # ccpd_tilt / ccpd_weather / ccpd_blur / ccpd_challenge 等資料夾
+```
+
+若目錄名稱與 `src/data/ccpd_to_yolo.py` 的 `SUBSET_DIRS` 對不上（例如多一層路徑），
+先手動 `!find /kaggle/temp/ccpd -maxdepth 2 -type d` 確認實際結構，再調整 `--data-root`。
+
+## Cell 3b — 轉資料集（約 5–10 分鐘）
+
+```python
+CCPD = "/kaggle/temp/ccpd"   # 解壓後的目錄，不是 /kaggle/input 底下的 tar.xz
 
 !python -m src.data.ccpd_to_yolo \
     --data-root {CCPD} \
