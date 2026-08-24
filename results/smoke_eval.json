@@ -4,7 +4,7 @@
   "env": {
     "python": "3.11.15",
     "platform": "darwin",
-    "git_hash": "unknown",
+    "git_hash": "3ac24f4",
     "torch": "2.13.0",
     "cuda_available": false,
     "mps_available": true,

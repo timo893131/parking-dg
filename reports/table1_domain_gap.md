@@ -15,6 +15,6 @@
 
 ---
 
-**來源**：`results/smoke_eval.json`　**commit**：`unknown`　**ultralytics**：8.4.127
+**來源**：`results/smoke_eval.json`　**commit**：`3ac24f4`　**ultralytics**：8.4.127
 
 所有數字由 `src/eval.py` 直接從 ultralytics 回傳值寫入，未經任何人工調整。
