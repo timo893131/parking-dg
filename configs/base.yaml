@@ -1,0 +1,20 @@
+# 共用超參。任何實驗變體只能覆寫明確標示為「可變」的欄位。
+seed: 0
+model: yolo11n.pt
+imgsz: 640
+epochs: 30
+batch: 16
+workers: 4
+patience: 100        # 等同不早停：兩組實驗必須跑滿相同 epochs 才公平
+device: auto         # auto -> cuda > mps > cpu
+ds_root: workspace/ds
+train_split: train
+val_split: val
+
+# 煙霧測試覆寫值。目的是驗證管線，不是產生結果。
+smoke:
+  epochs: 2
+  imgsz: 640
+  batch: 8
+  workers: 2
+  ds_root: workspace/ds_synth
