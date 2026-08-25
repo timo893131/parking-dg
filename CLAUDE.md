@@ -24,11 +24,16 @@
 - 在本機啟動完整訓練
 - 週四 18:00 之後修改 src/ 下的任何檔案
 
+## Kaggle 操作方式
+- 主要訓練/評估：`notebooks/KAGGLE_RUNNER.md`，`timchen8931/parking-dg` kernel，git clone + GH_TOKEN secret
+- 一次性視覺化小任務：`notebooks/kaggle_viz_kernel/`，`timchen8931/parking-dg-viz` kernel，**可直接從這個 session 用 `kaggle kernels push/status/output` 操作**，不需要你手動貼 cell。不用 git/secret，改掛載 `timchen8931/parking-dg-code` dataset（見該資料夾 README 的同步步驟）
+
 ## 目前狀態
-（每天更新這一節，2026-08-24 更新）
+（每天更新這一節，2026-08-25 更新）
 - [x] D0 環境與 smoke —— conda env `parking-dg`、GitHub private repo（timo893131/parking-dg）、8 個 agent + 3 個 command 就緒，`make smoke` 在 MPS 上 31.3s 綠燈
 - [x] D1 baseline 訓練 —— **完成**。Kaggle T4，YOLO11n，30 epochs，CCPD-Base 20000 train / 2000 val，耗時 6377s。`runs/baseline/weights/best.pt`（5.4MB）已 force-add 進 git（例外，見 `.gitignore` 旁的說明 commit），這樣 Kaggle session 重整後不用重訓也能繼續跑後續評估。獨立重新驗證過 `results/ccpd_manifest.json`：train/val 與 8 個 test_* 子集零重複，表①可信
 - [x] D2 表① —— `reports/table1_domain_gap.md` 已產出（Base mAP@0.5=0.995，各子集落差 -4.5%~+0.0%），另外做了真實偵測視覺化網格（`results/figs/baseline_detections_grid.png`，含第三方 OCR〔hyperlpr3〕標註車牌文字，非本專案訓練）
 - [x] D2 表② —— **完成**。`reports/table2_degradation.md` + `results/figs/baseline_table2_degradation.png`。用第三方 `albumentations` 做測試端擾動（`src/perturb.py` + `src/eval_degradation.py`，**不需要** `src/dda/`，那是選配表③ 用的訓練期 DDA，見 PROJECT_PLAN.md §0.1 v1.2）。val 集固定前 300 張。結果：低光 L3 崩最重（0.995→0.168），雨/感測器雜訊 L3 掉到 ~0.82-0.83，霧最溫和；運動模糊 mAP@0.5 三個強度都持平 0.995 但 mAP@0.5:0.95 有單調下降（0.670/0.661/0.650），是 IoU=0.5 門檻寬鬆的合理現象，不是 bug
+- [x] D2 表② 視覺化 —— `results/figs/baseline_perturbation_grid.png`，真實 CCPD 圖在霧/低光/運動模糊 L1-L3 下的偵測結果，跟表②的數字對得上（低光 L3 完全偵測不到、霧 L3 也掉、運動模糊三級都還測得到但框有變模糊）
 - [ ] D3 表③④⑤ —— 未開始
 - [ ] D4 包裝 —— 未開始
