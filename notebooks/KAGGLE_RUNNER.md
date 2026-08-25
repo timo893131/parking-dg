@@ -141,6 +141,49 @@ print("base_map50 (test_base):", base_map50)
 
 ---
 
+## Cell 5c — 擾動視覺化（選用，約 1 分鐘）
+
+對 1 張 val 圖套用霧/低光/運動模糊三個維度 × L1/L2/L3，跑推論畫框，存成小圖看實際效果
+（不是重新算表②的數字，純視覺化）。
+
+```python
+import os
+import glob
+import cv2
+from ultralytics import YOLO
+from src.perturb import build_transform, _apply_transform
+
+model = YOLO("runs/baseline/weights/best.pt")
+
+img_path = sorted(glob.glob("/kaggle/working/ds/images/val/*.jpg"))[0]
+im = cv2.imread(img_path)
+
+out_dir = "/kaggle/working/pert_detections"
+os.makedirs(out_dir, exist_ok=True)
+
+r = model.predict(im, imgsz=640, conf=0.25, device=0, verbose=False)[0]
+cv2.imwrite(f"{out_dir}/orig.jpg", r.plot())
+
+for dim in ["fog", "lowlight", "motion_blur"]:
+    for level in ["L1", "L2", "L3"]:
+        tf = build_transform(dim, level)
+        pert = _apply_transform(tf, dim, im)
+        r = model.predict(pert, imgsz=640, conf=0.25, device=0, verbose=False)[0]
+        cv2.imwrite(f"{out_dir}/{dim}_{level}.jpg", r.plot())
+
+!cd /kaggle/working && zip -qr pert_detections.zip pert_detections/
+!ls -lh /kaggle/working/pert_detections.zip
+```
+
+跑完在右側 **Output** 面板下載 `pert_detections.zip`，貼到本機 repo 根目錄，然後：
+
+```
+python -m src.viz_perturbations --src pert_detections/ \
+    --out results/figs/baseline_perturbation_grid.png
+```
+
+---
+
 ## Cell 6 — 打包下載
 
 ```python
