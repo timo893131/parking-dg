@@ -1,0 +1,17 @@
+{
+  "id": "timchen8931/parking-dg-viz",
+  "title": "parking-dg-viz",
+  "code_file": "parking-dg-viz.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "keywords": [],
+  "dataset_sources": ["binh234/ccpd2019", "timchen8931/parking-dg-code"],
+  "kernel_sources": [],
+  "competition_sources": [],
+  "model_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}
