@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 
 from src.eval import eval_split
-from src.perturb import DIMENSIONS, LEVELS, apply_split
+from src.perturb import DIMENSIONS, LEVELS, apply_split, materialize_identity
 from src.utils import REPO_ROOT, env_info, pick_device
 
 DIM_LABELS = {
@@ -48,7 +48,9 @@ def render_table(rows: list[dict], exp: str, src_json: Path, env: dict, base_map
         out.append("")
 
     if base_map50 is not None:
-        out.append(f"無擾動參考（表①的 val/test_base）：mAP@0.5 = {base_map50:.4f}")
+        out.append(f"無擾動參考（L0，在**同一批** val 前 {n_images or ''} 張圖片上實測，"
+                    f"跟 15 組擾動用的是同一個子集，不是借用表①的 test_base 整體數字）："
+                    f"mAP@0.5 = {base_map50:.4f}")
         out.append("")
 
     out.append("| 擾動維度 | L1 | L2 | L3 |")
@@ -117,7 +119,8 @@ def regenerate_from_json(json_path: Path) -> None:
     base_map50 = d.get("base_map50")
     n_images = d.get("n_images")
 
-    rep = REPO_ROOT / "reports" / "table2_degradation.md"
+    rep_name = "smoke_table2.md" if exp.startswith("smoke") else "table2_degradation.md"
+    rep = REPO_ROOT / "reports" / rep_name
     rep.write_text(render_table(rows, exp, json_path, env, base_map50, n_images), encoding="utf-8")
 
     fig_p = REPO_ROOT / "results" / "figs" / f"{exp}_table2_degradation.png"
@@ -139,8 +142,9 @@ def main() -> None:
     ap.add_argument("--n-images", type=int, default=300,
                      help="每個 (維度,強度) 組合取 val 集前幾張（固定子集，可重現）。"
                           "表② 是輔助性擾動曲線，不需要跟表① 一樣用滿 2000 張")
-    ap.add_argument("--base-map50", type=float, default=None,
-                     help="無擾動參考值（通常填表①的 val 或 test_base mAP@0.5）")
+    ap.add_argument("--ref-map50", type=float, default=None,
+                     help="選用：表①的 test_base mAP@0.5，僅印出來對照/查核，"
+                          "不用於本表——本表的 L0 一律在 val 前 n_images 張上實測")
     ap.add_argument("--from-json", default=None)
     args = ap.parse_args()
 
@@ -164,6 +168,13 @@ def main() -> None:
     model = YOLO(args.weights)
     tmp = REPO_ROOT / "runs" / exp / "_eval_yaml"
 
+    l0_name = materialize_identity(src_images, src_labels, ds_root, n_images=args.n_images)
+    l0_row = eval_split(model, ds_root, l0_name, tmp, args.imgsz, device)
+    base_map50 = l0_row["map50"]
+    print(f"  {'(L0 無擾動)':14s}       mAP50={base_map50:.4f}  mAP50-95={l0_row['map50_95']:.4f}")
+    if args.ref_map50 is not None:
+        print(f"  [對照] 表①的 test_base mAP50={args.ref_map50:.4f}（僅供查核，不用於本表）")
+
     rows = []
     for dim in DIMENSIONS:
         for level in LEVELS:
@@ -182,16 +193,18 @@ def main() -> None:
     json_p = out_dir / f"{exp}_degradation.json"
     json_p.write_text(
         json.dumps({"exp": exp, "weights": args.weights, "env": env,
-                    "base_map50": args.base_map50, "n_images": args.n_images, "rows": rows},
+                    "base_map50": base_map50, "l0_row": l0_row, "ref_map50": args.ref_map50,
+                    "n_images": args.n_images, "rows": rows},
                    indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
 
-    rep = REPO_ROOT / "reports" / "table2_degradation.md"
-    rep.write_text(render_table(rows, exp, json_p, env, args.base_map50, args.n_images), encoding="utf-8")
+    rep_name = "smoke_table2.md" if exp.startswith("smoke") else "table2_degradation.md"
+    rep = REPO_ROOT / "reports" / rep_name
+    rep.write_text(render_table(rows, exp, json_p, env, base_map50, args.n_images), encoding="utf-8")
 
     fig_p = REPO_ROOT / "results" / "figs" / f"{exp}_table2_degradation.png"
-    render_figure(rows, exp, json_p, env, args.base_map50, fig_p)
+    render_figure(rows, exp, json_p, env, base_map50, fig_p)
 
     print(f"\n[eval_degradation] 完成。\n  {json_p}\n  {rep}\n  {fig_p}")
 

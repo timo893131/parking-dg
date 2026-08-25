@@ -138,3 +138,34 @@ def apply_split(
     if n == 0:
         raise SystemExit(f"{src_images} 底下沒有任何 .jpg，無法套用擾動")
     return name
+
+
+def materialize_identity(src_images: Path, src_labels: Path, out_root: Path,
+                          n_images: int | None = None) -> str:
+    """複製（不擾動）與 apply_split 完全相同的前 n_images 張圖片＋label，
+    當表② 的「L0 無擾動」基準。用途：確保 L0 跟 15 組擾動用的是同一批圖片，
+    而不是借用另一個 split（例如表①的 test_base）的整體數字當替代值——
+    後者理論上該接近，但從未被實測驗證過。"""
+    import shutil
+
+    name = "pert_none_L0"
+    out_img_dir = out_root / "images" / name
+    out_lbl_dir = out_root / "labels" / name
+    out_img_dir.mkdir(parents=True, exist_ok=True)
+    out_lbl_dir.mkdir(parents=True, exist_ok=True)
+
+    srcs = sorted(src_images.glob("*.jpg"))
+    if n_images is not None:
+        srcs = srcs[:n_images]
+
+    n = 0
+    for src in srcs:
+        shutil.copy2(src, out_img_dir / src.name)
+        lbl = src_labels / f"{src.stem}.txt"
+        if lbl.exists():
+            shutil.copy2(lbl, out_lbl_dir / lbl.name)
+        n += 1
+
+    if n == 0:
+        raise SystemExit(f"{src_images} 底下沒有任何 .jpg，無法建立 L0 基準")
+    return name

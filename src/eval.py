@@ -162,7 +162,8 @@ def regenerate_from_json(json_path: Path) -> None:
     d = json.loads(json_path.read_text(encoding="utf-8"))
     exp, env, rows = d["exp"], d["env"], d["rows"]
 
-    rep = REPO_ROOT / "reports" / "table1_domain_gap.md"
+    rep_name = "smoke_table1.md" if exp.startswith("smoke") else "table1_domain_gap.md"
+    rep = REPO_ROOT / "reports" / rep_name
     rep.parent.mkdir(parents=True, exist_ok=True)
     rep.write_text(render_table(rows, exp, json_path, env), encoding="utf-8")
 
@@ -225,7 +226,10 @@ def main() -> None:
         w.writeheader()
         w.writerows(rows)
 
-    rep = REPO_ROOT / "reports" / "table1_domain_gap.md"
+    # exp 名稱以 smoke 開頭時寫到獨立檔案，不覆蓋正式的 table1_domain_gap.md
+    # （make smoke 常態性執行，曾經真的把 baseline 的表①覆蓋成 smoke 假資料，見 2026-08-25 修正）
+    rep_name = "smoke_table1.md" if exp.startswith("smoke") else "table1_domain_gap.md"
+    rep = REPO_ROOT / "reports" / rep_name
     rep.parent.mkdir(parents=True, exist_ok=True)
     rep.write_text(render_table(rows, exp, json_p, env), encoding="utf-8")
 

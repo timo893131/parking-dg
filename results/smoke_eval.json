@@ -4,7 +4,7 @@
   "env": {
     "python": "3.11.15",
     "platform": "darwin",
-    "git_hash": "3ac24f4",
+    "git_hash": "fab8f11",
     "torch": "2.13.0",
     "cuda_available": false,
     "mps_available": true,
@@ -13,59 +13,59 @@
   "rows": [
     {
       "split": "test_base",
-      "map50": 0.01964,
-      "map50_95": 0.01146,
-      "precision": 0.00944,
-      "recall": 0.075
+      "map50": 0.24165,
+      "map50_95": 0.05296,
+      "precision": 0.00333,
+      "recall": 1.0
     },
     {
       "split": "test_db",
-      "map50": 0.01011,
-      "map50_95": 0.00533,
-      "precision": 0.0005,
-      "recall": 0.0887
+      "map50": 0.19845,
+      "map50_95": 0.06048,
+      "precision": 0.00333,
+      "recall": 1.0
     },
     {
       "split": "test_fn",
-      "map50": 0.00574,
-      "map50_95": 0.0038,
-      "precision": 0.00325,
-      "recall": 0.975
+      "map50": 0.20627,
+      "map50_95": 0.05298,
+      "precision": 0.00333,
+      "recall": 1.0
     },
     {
       "split": "test_rotate",
-      "map50": 0.00605,
-      "map50_95": 0.00383,
+      "map50": 0.26632,
+      "map50_95": 0.0741,
       "precision": 0.00333,
       "recall": 1.0
     },
     {
       "split": "test_tilt",
-      "map50": 0.00535,
-      "map50_95": 0.00356,
+      "map50": 0.29439,
+      "map50_95": 0.07085,
       "precision": 0.00333,
       "recall": 1.0
     },
     {
       "split": "test_weather",
-      "map50": 0.00567,
-      "map50_95": 0.00362,
-      "precision": 0.00325,
-      "recall": 0.975
+      "map50": 0.17441,
+      "map50_95": 0.05008,
+      "precision": 0.00333,
+      "recall": 1.0
     },
     {
       "split": "test_blur",
-      "map50": 0.00588,
-      "map50_95": 0.00388,
+      "map50": 0.31639,
+      "map50_95": 0.07947,
       "precision": 0.00333,
       "recall": 1.0
     },
     {
       "split": "test_challenge",
-      "map50": 0.01726,
-      "map50_95": 0.00655,
-      "precision": 0.00325,
-      "recall": 0.975
+      "map50": 0.27864,
+      "map50_95": 0.06557,
+      "precision": 0.00333,
+      "recall": 1.0
     }
   ]
 }

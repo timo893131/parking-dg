@@ -120,23 +120,24 @@ CCPD = "/kaggle/temp/ccpd"   # 解壓後的目錄，不是 /kaggle/input 底下�
 ## Cell 5b — 跨擾動評估（表②，約 10–20 分鐘）
 
 測試端擾動用第三方 `albumentations`（`src/perturb.py`），**不是**本專案的 DDA，訓練權重完全不變。
-只取 val 集前 300 張（固定子集，可重現），5 維 × 3 強度共 15 種組合，用表①已經算出的
-`test_base` mAP@0.5 當作「無擾動」參考點。
+只取 val 集前 300 張（固定子集，可重現），5 維 × 3 強度共 15 種組合。「無擾動」的 L0 參考點
+在**同一批** val 前 300 張上直接實測（`materialize_identity()`），不是借用表①`test_base`
+的整體數字——exp-auditor 2026-08-25 審查曾標記過這點，已修正。
 
 ```python
 import json
 
 !pip install -q albumentations
 
-base_map50 = json.load(open("results/baseline_eval.json"))["rows"][0]["map50"]
-print("base_map50 (test_base):", base_map50)
+# 選用：印出表①的 test_base 當對照，只是查核用，不影響本表的計算
+ref_map50 = json.load(open("results/baseline_eval.json"))["rows"][0]["map50"]
 
 !python -m src.eval_degradation \
     --weights runs/baseline/weights/best.pt \
     --ds /kaggle/working/ds \
     --exp baseline --out results/ \
     --n-images 300 \
-    --base-map50 {base_map50}
+    --ref-map50 {ref_map50}
 ```
 
 ---
@@ -180,6 +181,21 @@ for dim in ["fog", "lowlight", "motion_blur"]:
 ```
 python -m src.viz_perturbations --src pert_detections/ \
     --out results/figs/baseline_perturbation_grid.png
+```
+
+---
+
+## Cell 5d — 場域風險預檢（表⑤，約 10–15 分鐘）
+
+無標註代理指標（conf_mean、conf_entropy），只讀 8 個子集的圖片、完全不讀 labels/，
+跟表① 已算出的實際 mAP@0.5 做 Spearman 相關性驗證。
+
+```python
+!python -m src.risk \
+    --weights runs/baseline/weights/best.pt \
+    --ds /kaggle/working/ds \
+    --eval-json results/baseline_eval.json \
+    --exp baseline --out results/
 ```
 
 ---

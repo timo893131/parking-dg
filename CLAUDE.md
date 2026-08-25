@@ -35,5 +35,5 @@
 - [x] D2 表① —— `reports/table1_domain_gap.md` 已產出（Base mAP@0.5=0.995，各子集落差 -4.5%~+0.0%），另外做了真實偵測視覺化網格（`results/figs/baseline_detections_grid.png`，含第三方 OCR〔hyperlpr3〕標註車牌文字，非本專案訓練）
 - [x] D2 表② —— **完成**。`reports/table2_degradation.md` + `results/figs/baseline_table2_degradation.png`。用第三方 `albumentations` 做測試端擾動（`src/perturb.py` + `src/eval_degradation.py`，**不需要** `src/dda/`，那是選配表③ 用的訓練期 DDA，見 PROJECT_PLAN.md §0.1 v1.2）。val 集固定前 300 張。結果：低光 L3 崩最重（0.995→0.168），雨/感測器雜訊 L3 掉到 ~0.82-0.83，霧最溫和；運動模糊 mAP@0.5 三個強度都持平 0.995 但 mAP@0.5:0.95 有單調下降（0.670/0.661/0.650），是 IoU=0.5 門檻寬鬆的合理現象，不是 bug
 - [x] D2 表② 視覺化 —— `results/figs/baseline_perturbation_grid.png`，真實 CCPD 圖在霧/低光/運動模糊 L1-L3 下的偵測結果，跟表②的數字對得上（低光 L3 完全偵測不到、霧 L3 也掉、運動模糊三級都還測得到但框有變模糊）
-- [ ] D3 表③④⑤ —— 未開始
+- [ ] D3 表③④⑤ —— 進行中。`src/risk.py` 已寫好（conf_mean/conf_entropy 無標註代理指標 + Spearman 相關性驗證，見 `notebooks/KAGGLE_RUNNER.md` Cell 5d），尚未上 Kaggle 跑出真實數字。表③（DDA 消融）評估後決定砍掉：`src/dda/` 不存在、沒有現成論文程式碼可接，不為湊滿三張表拖時間。表④（edge-bench）尚未開始
 - [ ] D4 包裝 —— 未開始
