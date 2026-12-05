@@ -10,3 +10,8 @@ workspace/
 .DS_Store
 .venv/
 .claude/scheduled_tasks.lock
+# 憑證與大型產出：絕不進 repo
+kaggle.json
+.env
+*.zip
+pert_detections/

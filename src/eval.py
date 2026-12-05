@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-from src.utils import REPO_ROOT, env_info, pick_device
+from src.utils import CJK_FONTS, REPO_ROOT, env_info, pick_device
 
 # 表格呈現順序。test_base 排第一，因為其他子集都要跟它比。
 ORDER = ["test_base", "test_db", "test_fn", "test_rotate",
@@ -78,7 +78,7 @@ def render_figure(rows: list[dict], exp: str, src_json: Path, env: dict, out_pat
     import matplotlib.pyplot as plt
 
     plt.rcParams["font.size"] = 12
-    plt.rcParams["font.sans-serif"] = ["Heiti TC", "Songti TC", "Arial Unicode MS", "DejaVu Sans"]
+    plt.rcParams["font.sans-serif"] = CJK_FONTS
     plt.rcParams["axes.unicode_minus"] = False
 
     ordered = [r for s in ORDER for r in rows if r["split"] == s]
@@ -183,6 +183,8 @@ def main() -> None:
     ap.add_argument("--out", default="results")
     ap.add_argument("--from-json", default=None,
                      help="不重新推論，直接從既有 <exp>_eval.json 重畫表格與圖")
+    ap.add_argument("--no-report", action="store_true",
+                     help="只寫 results/<exp>_eval.json/.csv，不覆寫 reports/ 與圖（用於平台重現性檢查等輔助評估）")
     args = ap.parse_args()
 
     if args.from_json:
@@ -225,6 +227,10 @@ def main() -> None:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
+
+    if args.no_report:
+        print(f"\n[eval] 完成（--no-report）。\n  {json_p}")
+        return
 
     # exp 名稱以 smoke 開頭時寫到獨立檔案，不覆蓋正式的 table1_domain_gap.md
     # （make smoke 常態性執行，曾經真的把 baseline 的表①覆蓋成 smoke 假資料，見 2026-08-25 修正）

@@ -1,0 +1,13 @@
+# Colab 專用：torch / torchvision / numpy / opencv 用 Colab 內建的 CUDA 版本，不要重裝。
+# ultralytics 鎖在 baseline 訓練時的版本（runs/baseline/meta.json: 8.4.127），
+# 避免表③ 的新訓練跟 baseline 之間多出「框架版本不同」這個混淆因素。
+ultralytics==8.4.127
+albumentations
+onnx
+onnxslim
+onnxruntime-gpu
+scipy
+pandas
+matplotlib
+huggingface_hub
+kaggle

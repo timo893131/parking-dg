@@ -1,5 +1,7 @@
 # Kaggle 執行手冊
 
+> **2026-12 起主要流程改為 Colab：見 `notebooks/colab_runner.ipynb`。** 本檔保留作為 baseline 訓練與表①②當時的實際執行紀錄，以及 Colab 不可用時的備援。
+
 ## 資料集（已用 Kaggle API 確認，2026-08-24）
 
 用 `kaggle datasets list -s CCPD` 搜尋並用 `kaggle datasets metadata` 核對後，推薦：

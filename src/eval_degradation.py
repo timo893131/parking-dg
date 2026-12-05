@@ -19,7 +19,7 @@ from pathlib import Path
 
 from src.eval import eval_split
 from src.perturb import DIMENSIONS, LEVELS, apply_split, materialize_identity
-from src.utils import REPO_ROOT, env_info, pick_device
+from src.utils import CJK_FONTS, REPO_ROOT, env_info, pick_device
 
 DIM_LABELS = {
     "fog": "霧", "rain": "雨", "lowlight": "低光",
@@ -78,7 +78,7 @@ def render_figure(rows: list[dict], exp: str, src_json: Path, env: dict,
     import matplotlib.pyplot as plt
 
     plt.rcParams["font.size"] = 12
-    plt.rcParams["font.sans-serif"] = ["Heiti TC", "Songti TC", "Arial Unicode MS", "DejaVu Sans"]
+    plt.rcParams["font.sans-serif"] = CJK_FONTS
     plt.rcParams["axes.unicode_minus"] = False
 
     by_dim: dict[str, dict[str, dict]] = {d: {} for d in DIMENSIONS}
