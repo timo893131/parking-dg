@@ -56,3 +56,9 @@ def test_notebook_runs_end_to_end(tmp_path):
     assert "runs/baseline/weights/best.pt" in names
     assert any(n.startswith("results/smoke_colabcheck_eval.json") for n in names)
     assert any(n == "results/smoke_degradation.json" for n in names)
+    # 表③：baseline、測試端 CLAHE、一個訓練設定都有評估，報告與失敗分析都產出
+    for n in ("results/table3/baseline.json", "results/table3/baseline_testclahe.json",
+              "results/table3/smoke_physaug.json", "results/table3/summary.json",
+              "reports/table3_robustness.md", "reports/failure_analysis.md",
+              "runs/smoke_physaug/weights/best.pt", "runs/smoke_physaug/meta.json"):
+        assert n in names, n

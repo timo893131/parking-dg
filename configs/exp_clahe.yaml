@@ -1,0 +1,5 @@
+# 表③ 設定 C：低光前處理 CLAHE（LAB L 通道，clip 2.0，8x8），訓練與測試都套用，不做額外增強。
+# 相對 baseline 唯一差異：preprocess。
+_base_: base.yaml
+name: clahe
+preprocess: clahe

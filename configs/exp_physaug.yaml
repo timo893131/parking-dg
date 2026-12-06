@@ -1,0 +1,4 @@
+# 表③ 設定 A：光照/模糊/解析度的物理增強（v1 強度）。相對 baseline 唯一差異：physaug。
+_base_: base.yaml
+name: physaug
+physaug: v1

@@ -1,0 +1,4 @@
+# 表③ 設定 B：同 A 的操作種類，只放大強度與套用機率。相對 A 唯一差異：physaug 的 preset。
+_base_: base.yaml
+name: physaug_strong
+physaug: strong

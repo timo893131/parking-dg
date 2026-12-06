@@ -42,6 +42,10 @@ MD_HEADER = r"""# parking-dg · Colab 執行器
 | 5 | 依 `results/ccpd_manifest.json` 逐檔重建同一份切分 + 健檢 | 2–4 分鐘 | 重跑 |
 | 6 | 平台重現性檢查：同一顆 baseline 權重在 Colab 重跑表① | 5–10 分鐘 | 已完成會自動跳過 |
 | 7 | 重跑表②（含 L0 實測） | 10–20 分鐘 | 已完成會自動跳過 |
+| 8 | **表③ 訓練** 3 個設定（YOLO11n、30 epochs，規格同 baseline） | **每個 2–3 小時，共 6–9 小時** | 從 Drive 上的 `last.pt` 接續；已完成的設定跳過。可以分好幾天、好幾個 session 跑 |
+| 9 | 表③ 評估：baseline + 各設定 × 8 真實子集 + 16 擾動，產報告 | 每個模型 10–15 分鐘 | 已評估的模型跳過 |
+| 10 | （選用）最佳設定再跑 seed=1，確認不是偶然 | 2–3 小時 + 15 分鐘 | 同 Cell 8 |
+| 11 | 失敗案例分析（baseline vs 最佳設定，DB/FN/Blur） | 5–10 分鐘 | 重跑 |
 | 99 | 打包 zip（存 Drive + 下載） | < 1 分鐘 | 重跑 |
 
 **斷線怎麼辦**：從 Cell 0 依序重跑即可。已完成的步驟會偵測到 Drive 上的結果而跳過；
@@ -86,7 +90,7 @@ CCPD_TAR_BYTES = 13164924944             # 兩個來源的檔案大小一致；�
 def sh(cmd, check=True):
     # 執行 shell 指令並即時印出輸出；失敗就停下來，不默默往下跑
     print(f"$ {cmd}")
-    r = subprocess.run(cmd, shell=True, cwd=REPO if REPO.exists() else WORK)
+    r = subprocess.run(["bash", "-c", "set -o pipefail; " + cmd], cwd=REPO if REPO.exists() else WORK)
     if check and r.returncode != 0:
         raise RuntimeError(f"指令失敗（exit {r.returncode}）：{cmd}")
     return r.returncode
@@ -111,6 +115,19 @@ def sync_to_drive():
     # results/、reports/ 備份到 Drive（每個步驟結束都呼叫）
     n = sum(mirror(REPO / d, DRIVE_ROOT / d, only_newer=True) for d in ("results", "reports"))
     print(f"[sync] {n} 個檔案備份到 {DRIVE_ROOT}")
+
+
+def exp_name(config):
+    # config 檔 -> 實驗名稱（runs/<name>/）。LOCAL_TEST 用 --smoke，名稱前面會加 smoke_
+    sys.path.insert(0, str(REPO))
+    from src.utils import load_config
+    n = load_config(REPO / "configs" / f"{config}.yaml")["name"]
+    return f"smoke_{n}" if LOCAL_TEST else n
+
+
+def run_completed(name):
+    m = RUNS_DIR / name / "meta.json"
+    return m.exists() and json.load(open(m)).get("completed", False)
 
 
 def done(path):
@@ -293,6 +310,67 @@ else:
 sync_to_drive()
 """
 
+CELL8_TRAIN = r"""# Cell 8 — 表③ 訓練（每個設定 T4 約 2–3 小時；共 6–9 小時，可分多個 session）
+# 每個設定相對 baseline 只改一個因素（見 configs/exp_*.yaml 與 src/augment.py）。
+# checkpoint 寫在 Drive；斷線後重新執行 Cell 0–5 再執行這格，會從 last.pt 接續、已完成的跳過。
+TRAIN_CONFIGS = ["exp_physaug", "exp_physaug_strong", "exp_clahe"] if not LOCAL_TEST else ["exp_physaug"]
+SMOKE_FLAG = "--smoke" if LOCAL_TEST else ""
+for c in TRAIN_CONFIGS:
+    name = exp_name(c)
+    if run_completed(name):
+        print(f"{name} 已完成，跳過")
+        continue
+    log = DRIVE_ROOT / "logs" / f"train_{name}.log"
+    t0 = time.time()
+    sh(f"python -m src.train --config configs/{c}.yaml --ds '{DS}' --runs-dir '{RUNS_DIR}' --resume {SMOKE_FLAG} "
+       f"2>&1 | tee -a '{log}'")
+    print(f"{name} 本次耗時 {(time.time()-t0)/3600:.2f} 小時")
+"""
+
+CELL9_EVAL3 = r"""# Cell 9 — 表③ 評估（每個模型 10–15 分鐘）+ 產報告
+# baseline 也在同一環境重新評估，表③ 內所有數字彼此可比。
+T3_MODELS = {"baseline": (WEIGHTS_BASELINE, ""),
+             "baseline_testclahe": (WEIGHTS_BASELINE, "--preprocess clahe")}   # 同一顆 baseline，只在測試端加 CLAHE
+for c in TRAIN_CONFIGS:
+    name = exp_name(c)
+    if run_completed(name):
+        T3_MODELS[name] = (RUNS_DIR / name / "weights" / "best.pt", "")
+    else:
+        print(f"⚠️ {name} 尚未訓練完成，表③ 會標為「未測」")
+for exp, (w, extra) in T3_MODELS.items():
+    sh(f"python -m src.eval_table3 run --exp {exp} --weights '{w}' --ds '{DS}' --n-pert {DEG_N} {extra}")
+sh("python -m src.eval_table3 render")
+print(open(REPO / "results" / "table3" / "summary.json").read())
+sync_to_drive()
+"""
+
+CELL10_SEED = r"""# Cell 10 —（選用）最佳設定再跑一次 seed=1（2–3 小時 + 評估 15 分鐘）
+# 最佳設定由 Cell 9 依「事先定的規則」選出（7 個非 Base 真實子集平均 Δ mAP@0.5:0.95 最大）。
+RUN_SEED2 = False   # 時間夠再改成 True
+BEST = json.load(open(REPO / "results" / "table3" / "summary.json")).get("best_exp")
+print("最佳設定：", BEST)
+if RUN_SEED2 and BEST:
+    cfg = next(c for c in TRAIN_CONFIGS if exp_name(c) == BEST)
+    name = f"{BEST}_s1"
+    if not run_completed(name):
+        sh(f"python -m src.train --config configs/{cfg}.yaml --ds '{DS}' --runs-dir '{RUNS_DIR}' --resume --seed 1 "
+           f"{SMOKE_FLAG} 2>&1 | tee -a '{DRIVE_ROOT / 'logs' / f'train_{name}.log'}'")
+    sh(f"python -m src.eval_table3 run --exp {name} --weights '{RUNS_DIR / name / 'weights' / 'best.pt'}' "
+       f"--ds '{DS}' --n-pert {DEG_N}")
+    sh("python -m src.eval_table3 render")
+    sync_to_drive()
+"""
+
+CELL11_FAIL = r"""# Cell 11 — 失敗案例分析（5–10 分鐘）：baseline vs 最佳設定，在表① 掉最多的 3 個子集
+FAIL_LIMIT = "" if not LOCAL_TEST else "--limit 10"
+models = f"--model baseline={WEIGHTS_BASELINE}"
+if BEST:
+    pre = json.load(open(RUNS_DIR / BEST / "meta.json"))["config"].get("preprocess")
+    models += f" --model {BEST}={RUNS_DIR / BEST / 'weights' / 'best.pt'}" + (":clahe" if pre == "clahe" else "")
+sh(f"python -m src.failure_analysis {models} --ds '{DS}' {FAIL_LIMIT}")
+sync_to_drive()
+"""
+
 CELL99_PACK = r"""# Cell 99 — 打包（< 1 分鐘）：results/ reports/ runs/*/weights/best.pt runs/*/meta.json
 stamp = time.strftime("%Y%m%d_%H%M")
 ZIP = DRIVE_ROOT / "zips" / f"parking_dg_results_{stamp}.zip"
@@ -314,7 +392,8 @@ def build() -> nbf.NotebookNode:
     }
     cells = [nbf.v4.new_markdown_cell(MD_HEADER)]
     for src in (CELL0_CONFIG, CELL1_GPU_DRIVE, CELL2_CLONE, CELL3_PIP, CELL4_DATA, CELL5_DS,
-                CELL6_TABLE1_CHECK, CELL7_TABLE2, CELL99_PACK):
+                CELL6_TABLE1_CHECK, CELL7_TABLE2, CELL8_TRAIN, CELL9_EVAL3, CELL10_SEED, CELL11_FAIL,
+                CELL99_PACK):
         cells.append(nbf.v4.new_code_cell(src.strip("\n")))
     nb.cells = cells
     return nb
