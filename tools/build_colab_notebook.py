@@ -68,6 +68,7 @@ CACHE_TAR_ON_DRIVE = False                # True：把 13GB 壓縮檔存一份�
                                           # 注意：即使 True，也只是把「單一大檔」從 Drive 複製回本機再解壓，訓練仍讀本機磁碟
 
 LOCAL_TEST = os.environ.get("PDG_LOCAL_TEST") == "1"   # 只給 tests/ 用：合成資料、CPU、不掛 Drive
+COLAB_CLI  = os.environ.get("PDG_COLAB_CLI") == "1"    # 由官方 Colab CLI 驅動（tools/colab_cli.sh）：repo 用上傳的、不掛 Drive
 
 if LOCAL_TEST:
     WORK       = Path(os.environ["PDG_WORK"])
@@ -76,7 +77,8 @@ if LOCAL_TEST:
 else:
     WORK       = Path("/content")
     REPO       = WORK / "parking-dg"
-    DRIVE_ROOT = Path("/content/drive/MyDrive/parking-dg")
+    # Colab CLI 模式無法互動掛載 Drive：狀態寫 VM 本機磁碟，由 tools/colab_cli.sh 定期下載回來（續跑時再上傳）
+    DRIVE_ROOT = WORK / "pdg_state" if COLAB_CLI else Path("/content/drive/MyDrive/parking-dg")
 
 CCPD_DL   = WORK / "ccpd_dl"     # 壓縮檔（本機磁碟）
 CCPD_RAW  = WORK / "ccpd"        # 解壓後（本機磁碟）
@@ -147,8 +149,9 @@ if not LOCAL_TEST:
                          shell=True, capture_output=True, text=True).stdout.strip()
     print("GPU:", gpu or "（沒有 GPU！請到「執行階段 → 變更執行階段類型」選 T4）")
     assert "T4" in gpu, "請改用 T4：表③ 要跟 Kaggle T4 上的 baseline 同級硬體，表④ 的 TensorRT 也以 T4 為準"
-    from google.colab import drive
-    drive.mount("/content/drive")
+    if not COLAB_CLI:
+        from google.colab import drive
+        drive.mount("/content/drive")
 for sub in ("runs", "results", "reports", "zips", "logs"):
     (DRIVE_ROOT / sub).mkdir(parents=True, exist_ok=True)
 print("Drive 工作目錄：", DRIVE_ROOT)
@@ -171,6 +174,10 @@ def git_auth(args, token):
 
 if LOCAL_TEST:
     print("LOCAL_TEST：略過 clone，直接用", REPO)
+elif COLAB_CLI:
+    assert (REPO / "src").exists(), f"COLAB_CLI：找不到 {REPO}，請先用 tools/colab_cli.sh 上傳 repo"
+    print("COLAB_CLI：repo 由 git bundle 上傳後 clone（不需要 GitHub token）")
+    os.chdir(REPO)
 else:
     _tok = getpass("GitHub token（輸入後不會顯示，也不會被儲存）：").strip()
     if not (REPO / ".git").exists():
@@ -409,7 +416,7 @@ stamp = time.strftime("%Y%m%d_%H%M")
 ZIP = DRIVE_ROOT / "zips" / f"parking_dg_results_{stamp}.zip"
 sh(f"python -m src.pack_results --runs-dir '{RUNS_DIR}' --ds '{DS}' --out '{ZIP}'")
 print("已存到 Drive：", ZIP)
-if not LOCAL_TEST:
+if not LOCAL_TEST and not COLAB_CLI:
     from google.colab import files
     files.download(str(ZIP))
 """
