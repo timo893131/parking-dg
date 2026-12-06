@@ -327,6 +327,11 @@ def main() -> None:
                         n=len(ref_paths), layer=FEAT_LAYER)
 
     truth = load_truth(Path(args.eval_json), Path(args.deg_json))
+    # 表② 有真實 mAP 的擾動條件，影像必須都在 ds 裡；少了就停（例如新 VM 上表② 被跳過、擾動 split 沒重建），
+    # 不默默用較少的點算相關性
+    missing = sorted(k for k in truth if k.startswith("pert_") and k not in splits)
+    if missing:
+        raise SystemExit(f"{ds_root / 'images'} 缺少擾動 split：{missing}（先用 src.perturb 重建，見 notebook Cell 13）")
     rows = []
     for s in splits:
         mc, feats = predict_images(model, list_images(ds_root / "images" / s), args.imgsz, device)

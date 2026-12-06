@@ -148,7 +148,10 @@ if not LOCAL_TEST:
     gpu = subprocess.run("nvidia-smi --query-gpu=name,memory.total --format=csv,noheader",
                          shell=True, capture_output=True, text=True).stdout.strip()
     print("GPU:", gpu or "（沒有 GPU！請到「執行階段 → 變更執行階段類型」選 T4）")
-    assert "T4" in gpu, "請改用 T4：表③ 要跟 Kaggle T4 上的 baseline 同級硬體，表④ 的 TensorRT 也以 T4 為準"
+    if os.environ.get("PDG_CPU_ONLY") == "1":   # 只給 Colab CLI 在 GPU 配額用完時跑不需要 GPU 的步驟（表⑤）
+        print("PDG_CPU_ONLY=1：不檢查 GPU；只能跑 Cell 13 這類不訓練的步驟")
+    else:
+        assert "T4" in gpu, "請改用 T4：表③ 要跟 Kaggle T4 上的 baseline 同級硬體，表④ 的 TensorRT 也以 T4 為準"
     if not COLAB_CLI:
         from google.colab import drive
         drive.mount("/content/drive")
@@ -402,6 +405,15 @@ CELL13_RISK = r"""# Cell 13 — 表⑤ 場域風險預檢（15–25 分鐘）
 RISK_EXP = "baseline" if not LOCAL_TEST else "smoke_risk"
 RISK_REF = 500 if not LOCAL_TEST else 60
 EVAL_JSON = "results/baseline_eval.json" if not LOCAL_TEST else f"results/{CHECK_EXP}_eval.json"
+# 換新 VM 續跑時 Cell 7 會因為表② 已有結果而跳過，擾動 split 不會被建出來：這裡補建（同一函式、同 seed、同前 DEG_N 張）
+from src.perturb import DIMENSIONS, LEVELS, apply_split, materialize_identity
+_vi, _vl = DS / "images" / "val", DS / "labels" / "val"
+if not (DS / "images" / "pert_none_L0").is_dir():
+    materialize_identity(_vi, _vl, DS, n_images=DEG_N)
+for _d in DIMENSIONS:
+    for _lv in LEVELS:
+        if not (DS / "images" / f"pert_{_d}_{_lv}").is_dir():
+            print("重建擾動 split：", apply_split(_vi, _vl, _d, _lv, DS, seed=0, n_images=DEG_N))
 sh(f"python -m src.risk --weights {WEIGHTS_BASELINE} --ds '{DS}' --exp {RISK_EXP} --eval-json {EVAL_JSON} "
    f"--deg-json results/{DEG_EXP}_degradation.json --n-ref {RISK_REF}")
 # CLI 示範：把一個資料夾當成「新場域」丟進去（這裡用 Challenge 子集示範；它本身也在驗證集裡，只是展示輸出格式）

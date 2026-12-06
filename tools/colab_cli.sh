@@ -8,6 +8,7 @@
 #   tools/colab_cli.sh pull    [session]          # 把 VM 上的 pdg_state（runs/ results/ reports/ zips/）打包下載到 colab_state/
 #   tools/colab_cli.sh push-state [session]       # 新 VM 續跑：把 colab_state/ 的 checkpoint 傳回去
 #
+# GPU 配額用完時：colab new 不加 --gpu，PDG_CPU_ONLY=1 tools/colab_cli.sh start <session> 0-7,13（只跑表⑤）
 # 前置：colab new -s <session> --gpu T4（登入一次：colab sessions）
 # 注意：VM 是暫時的；長時間訓練期間請定期 pull，VM 被回收時才能用 push-state 從 last.pt 接續。
 set -euo pipefail
@@ -33,7 +34,7 @@ case "$CMD" in
       "os.makedirs('/content/pdg_state/logs', exist_ok=True)" \
       "log = open('/content/pdg_state/logs/pipeline.log', 'a')" \
       "p = subprocess.Popen(['python', 'tools/run_notebook_cells.py', '$NB', '--cells', '$CELLS'], cwd='/content/parking-dg'," \
-      "                     env={**os.environ, 'PDG_COLAB_CLI': '1', 'PYTHONUNBUFFERED': '1', 'MPLBACKEND': 'Agg'}," \
+      "                     env={**os.environ, 'PDG_COLAB_CLI': '1', 'PYTHONUNBUFFERED': '1', 'MPLBACKEND': 'Agg', 'PDG_CPU_ONLY': '${PDG_CPU_ONLY:-0}'}," \
       "                     stdout=log, stderr=subprocess.STDOUT, start_new_session=True)" \
       "open('/content/pdg_state/pipeline.pid', 'w').write(str(p.pid)); print('started pid', p.pid)" | rexec
     ;;
