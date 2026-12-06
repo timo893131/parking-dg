@@ -9,7 +9,7 @@
 | | 數字 | 出處 |
 |---|---|---|
 | **「0.995」藏住了場域落差** | 標準條件 mAP@0.5 = 0.995，看起來已經飽和；換成 mAP@0.5:0.95 後，從 Base 0.759 掉到 DB（過亮／過暗）**0.478（−37%）** | `results/baseline_eval.json`（commit `e675fa8`）→ [表①](reports/table1_domain_gap.md) |
-| **低光是最致命的退化** | 第三方擾動「低光 L3」下 mAP@0.5:0.95 只剩 **0.100**（mAP@0.5 0.168）；霧 L3 仍有 0.645 | `results/baseline_degradation.json`（commit `d807e07`）→ [表②](reports/table2_degradation.md) |
+| **低光是最致命的退化** | 第三方擾動「低光 L3」下 mAP@0.5:0.95 從 L0 的 0.671 掉到 **0.126**（−81%）；霧 L3 仍有 0.638 | `results/baseline_degradation.json`（commit `17a9c87`，Colab T4）→ [表②](reports/table2_degradation.md) |
 | **INT8 讓 CPU 推論快 2.2 倍** | 4 核 Xeon CPU：PyTorch FP32 p50 32.4 ms → ONNX Runtime INT8 **14.5 ms（2.23×）**，模型 5.45 → 3.20 MB。量化後精度在 Colab 量測，見表④ | `results/edge/baseline_cpu_local.json`（commit `d4bc447`）→ [表④](reports/table4_edge.md) |
 
 > 表③（強健性訓練）、表④ 的 TensorRT 與量化後精度、表⑤（風險預檢）的**程式、測試和 Colab 流程已經完成，數字要等 Colab 跑完才會有**。在那之前，報告裡一律寫「未測」，不放任何估計值。
@@ -40,7 +40,7 @@
 | 表 | 狀態 | 重點 |
 |---|---|---|
 | [① 場域落差](reports/table1_domain_gap.md) | ✅ | mAP@0.5:0.95 掉最多的三個子集：DB −37.0%、FN −30.0%、Blur −24.8%；Weather 只掉 −1.4% |
-| [② 擾動退化](reports/table2_degradation.md) | ✅（L0 待重測） | L3 的 mAP@0.5:0.95：低光 0.100、雨 0.440、雜訊 0.511、霧 0.645、運動模糊 0.650。L0 基準舊版借用了表①，已標「未測」，Colab Cell 7 會重新實測 |
+| [② 擾動退化](reports/table2_degradation.md) | ✅ | L0（同一批 300 張實測）0.671；L3 的 mAP@0.5:0.95：低光 0.126、雨 0.430、雜訊 0.509、霧 0.638、運動模糊 0.650。與前一次 Kaggle 執行相比，個別數字差異中位數 0.003、最大 0.025（低光 L3），報告裡有完整比較 |
 | [③ 強健性訓練](reports/table3_robustness.md) | ⏳ 程式完成，待 Colab | 判讀規則事先定好：\|Δ\| ≥ 0.01 才算改善或變差；最佳設定只用真實子集挑選 |
 | [④ 部署成本](reports/table4_edge.md) | 🟡 CPU 延遲已量；TensorRT 與精度待 Colab | 見上方亮點；偵測頭保留 FP32 的 INT8：21.1 ms（1.53×） |
 | [⑤ 風險預檢](reports/table5_site_risk.md) | ⏳ 程式完成，待 Colab | 只有通過驗證（方向正確且 CI 不含 0）的指標才會用來給等級，否則 CLI 不給等級 |
