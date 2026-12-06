@@ -428,6 +428,8 @@ def build() -> nbf.NotebookNode:
                 CELL6_TABLE1_CHECK, CELL7_TABLE2, CELL8_TRAIN, CELL9_EVAL3, CELL10_SEED, CELL11_FAIL,
                 CELL12_EDGE, CELL13_RISK, CELL99_PACK):
         cells.append(nbf.v4.new_code_cell(src.strip("\n")))
+    for i, c in enumerate(cells):
+        c.id = f"cell-{i:02d}"   # 固定 id：重新產生時 diff 乾淨，CI 能檢查 notebook 與產生器同步
     nb.cells = cells
     return nb
 
