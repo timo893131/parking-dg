@@ -47,6 +47,7 @@ MD_HEADER = r"""# parking-dg · Colab 執行器
 | 10 | （選用）最佳設定再跑 seed=1，確認不是偶然 | 2–3 小時 + 15 分鐘 | 同 Cell 8 |
 | 11 | 失敗案例分析（baseline vs 最佳設定，DB/FN/Blur） | 5–10 分鐘 | 重跑 |
 | 12 | **表④ 部署成本**：baseline 與表③ 最佳模型 × (Colab CPU：PyTorch／ONNX FP32／ONNX INT8；T4：PyTorch／TensorRT FP16／INT8)，含量化後 mAP | 每個模型 25–40 分鐘（TensorRT 匯出與 INT8 校正最久） | 已完成的模型跳過 |
+| 13 | **表⑤ 場域風險預檢**：baseline 在 8 真實子集 + 16 擾動條件上算無標註指標，與實際 mAP 做 Spearman + bootstrap CI；示範 CLI | 15–25 分鐘 | 重跑 |
 | 99 | 打包 zip（存 Drive + 下載） | < 1 分鐘 | 重跑 |
 
 **斷線怎麼辦**：從 Cell 0 依序重跑即可。已完成的步驟會偵測到 Drive 上的結果而跳過；
@@ -389,6 +390,20 @@ sh("python -m src.edge_bench render")
 sync_to_drive()
 """
 
+CELL13_RISK = r"""# Cell 13 — 表⑤ 場域風險預檢（15–25 分鐘）
+# 需要 Cell 7 的表②結果（含 L0 實測）與擾動 split。指標只讀圖片；真實 mAP 只用來驗證相關性。
+RISK_EXP = "baseline" if not LOCAL_TEST else "smoke_risk"
+RISK_REF = 500 if not LOCAL_TEST else 60
+EVAL_JSON = "results/baseline_eval.json" if not LOCAL_TEST else f"results/{CHECK_EXP}_eval.json"
+sh(f"python -m src.risk --weights {WEIGHTS_BASELINE} --ds '{DS}' --exp {RISK_EXP} --eval-json {EVAL_JSON} "
+   f"--deg-json results/{DEG_EXP}_degradation.json --n-ref {RISK_REF}")
+# CLI 示範：把一個資料夾當成「新場域」丟進去（這裡用 Challenge 子集示範；它本身也在驗證集裡，只是展示輸出格式）
+CALIB = "results/site_risk.json" if not LOCAL_TEST else "results/smoke_site_risk.json"
+sh(f"python -m src.risk_check '{DS}/images/test_challenge' --calib {CALIB} --json results/risk_check_example.json "
+   f"| tee reports/risk_check_example.txt")
+sync_to_drive()
+"""
+
 CELL99_PACK = r"""# Cell 99 — 打包（< 1 分鐘）：results/ reports/ runs/*/weights/best.pt runs/*/meta.json
 stamp = time.strftime("%Y%m%d_%H%M")
 ZIP = DRIVE_ROOT / "zips" / f"parking_dg_results_{stamp}.zip"
@@ -411,7 +426,7 @@ def build() -> nbf.NotebookNode:
     cells = [nbf.v4.new_markdown_cell(MD_HEADER)]
     for src in (CELL0_CONFIG, CELL1_GPU_DRIVE, CELL2_CLONE, CELL3_PIP, CELL4_DATA, CELL5_DS,
                 CELL6_TABLE1_CHECK, CELL7_TABLE2, CELL8_TRAIN, CELL9_EVAL3, CELL10_SEED, CELL11_FAIL,
-                CELL12_EDGE, CELL99_PACK):
+                CELL12_EDGE, CELL13_RISK, CELL99_PACK):
         cells.append(nbf.v4.new_code_cell(src.strip("\n")))
     nb.cells = cells
     return nb

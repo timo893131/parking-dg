@@ -62,5 +62,7 @@ def test_notebook_runs_end_to_end(tmp_path):
               "reports/table3_robustness.md", "reports/failure_analysis.md",
               "runs/smoke_physaug/weights/best.pt", "runs/smoke_physaug/meta.json",
               "results/edge/baseline_cpu_colab.json", "results/edge/smoke_physaug_cpu_colab.json",
-              "reports/table4_edge.md"):
+              "reports/table4_edge.md",
+              "results/smoke_site_risk.json", "results/smoke_site_risk_ref.npz", "reports/smoke_table5.md",
+              "results/risk_check_example.json", "reports/risk_check_example.txt"):
         assert n in names, n
