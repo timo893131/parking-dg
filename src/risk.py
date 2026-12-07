@@ -187,6 +187,54 @@ def split_label(s: str) -> str:
     return f"擾動：{DIM_LABELS.get(dim, dim)} {lv}"
 
 
+def data_notes(d: dict) -> list[str]:
+    """「怎麼解讀」裡跟資料有關的說明，全部由 rows 算出來，不寫死任何條件名稱（避免文字跟數字對不上）。"""
+    rows, corr = d["rows"], d["corr"]
+    notes = []
+    # (1) conf_entropy 方向相反：模型對大部分圖片完全不出框時，最高信心≈0，二元熵也≈0，熵反而跟著 mAP 一起掉
+    rev = [g for g in ("all", "real", "pert")
+           if (c := corr.get(g, {}).get("map50_95", {}).get("conf_entropy")) and np.sign(c["rho"]) != METRICS["conf_entropy"]["expect"]]
+    if rev:
+        give_up = [r for r in rows if r["n_images"] and r["n_images_no_detection"] / r["n_images"] >= 0.1]
+        ex = "、".join(f"{split_label(r['split'])}（{r['n_images_no_detection']}/{r['n_images']} 張無偵測，熵 {r['conf_entropy']:.3f}）"
+                      for r in give_up)
+        notes.append("- **conf_entropy 方向相反的機制**：熵是對「每張圖的最高信心」算二元熵，最高信心接近 0（模型直接放棄、"
+                     "不出框）時熵也接近 0，看起來反而「很確定」。" + (f"本表中 {ex} 就是這種情況，把熵拉低、也把 mAP 拉低，"
+                     "所以在含這些條件的集合裡 ρ 變正。" if ex else "") + "因此 conf_entropy 不能單獨使用。")
+    # (2) 特徵距離大、mAP 卻幾乎沒掉（相對同批圖片的 L0）
+    l0 = next((r for r in rows if r["split"] == "pert_none_L0" and r.get("map50_95") is not None), None)
+    if l0:
+        big = [r for r in rows if r["kind"] == "pert" and r.get("feat_fd") is not None and r.get("map50_95") is not None
+               and r["feat_fd"] >= 1.0 and r["map50_95"] >= l0["map50_95"] - 0.01]
+        if big:
+            notes.append("- **特徵距離大不等於會掉分**：" + "、".join(
+                f"{split_label(r['split'])}（feat_fd {r['feat_fd']:.2f}，mAP@0.5:0.95 {r['map50_95']:.4f}）" for r in big)
+                + f" 跟同一批圖片的 L0（feat_fd {l0['feat_fd']:.2f}，mAP@0.5:0.95 {l0['map50_95']:.4f}）比，影像分佈明顯偏移，"
+                "但模型幾乎不受影響。feat_fd 量的是「多不像訓練資料」，不是「模型會不會錯」。")
+    # (3) 信心指標看不到框不準
+    fa = REPO_ROOT / "reports" / "failure_analysis.md"
+    notes.append("- **信心指標看不到「很有把握地框歪」**：mAP@0.5 在多數條件接近飽和，mAP@0.5:0.95 的落差主要來自框的位置精度，"
+                 "而框不準不一定伴隨低信心" + ("（失敗案例見 `reports/failure_analysis.md`）。" if fa.exists()
+                                             else "（失敗案例分析待表③ 訓練完成後產出）。"))
+    notes.append("- **真實子集只有 8 個點**：子集間 mAP 差距不大，排序容易被雜訊翻轉，CI 很寬。")
+    # (4) 擾動影像的再現性：表⑤ 的擾動影像是重新生成的，真實 mAP 來自另一次執行
+    deg_p = Path(d["deg_json"]) if Path(d["deg_json"]).is_absolute() else REPO_ROOT / d["deg_json"]
+    if deg_p.exists():
+        import json as _json
+        de = _json.loads(deg_p.read_text(encoding="utf-8")).get("env", {})
+        keys = ("albumentations", "opencv", "numpy")
+        cur = {k: d["env"].get(k) for k in keys}
+        old = {k: de.get(k) for k in keys}
+        if old != cur or de.get("git_hash") != d["env"].get("git_hash"):
+            fmt = lambda e: "、".join(f"{k} {v or '未記錄'}" for k, v in e.items())
+            notes.append(f"- **擾動影像的再現性**：本表的擾動影像是在這次執行中用同一函式、同 seed 重新生成的（{fmt(cur)}），"
+                         f"而擾動條件的真實 mAP 取自 `{deg_p.name}`（commit `{de.get('git_hash', 'unknown')}`，{fmt(old)}）。"
+                         + ("那次執行沒有記錄套件版本，無法證明兩次生成的影像逐像素相同；" if any(v is None for v in old.values())
+                            else "")
+                         + "表② 的再現性一節顯示，套件版本不同可讓擾動條件的 mAP 差到約 0.025，解讀擾動點時請保留這個誤差。")
+    return notes
+
+
 def render_table(d: dict, src_json: Path) -> str:
     rows, corr, env = d["rows"], d["corr"], d["env"]
     out = ["# 表⑤ 場域風險預檢（無標註代理指標）", "",
@@ -225,9 +273,7 @@ def render_table(d: dict, src_json: Path) -> str:
             "只是退化方式不同。所以 24 個點不是 24 個獨立場域，p 值會偏樂觀，**以 bootstrap 信賴區間為準**。",
             "- **用途是排序，不是預測精確 mAP**：ρ 衡量「排序一致性」，就算 ρ 高，也只能說「指標差的場域通常比較差」，"
             "不能用它換算出一個 mAP 數字。",
-            "- **相關性弱時的可能原因**：(1) 信心指標在模型「很有把握地框歪」時失效——mAP@0.5:0.95 掉分主要來自框不準"
-            "（見 `reports/failure_analysis.md`），而框不準不一定伴隨低信心；(2) 特徵距離量的是「影像看起來多不一樣」，"
-            "有些變化（例如 Weather）距離大但模型不怕；(3) 真實子集間 mAP 差距小、點又少，排序容易被雜訊翻轉。",
+            *data_notes(d),
             "- **要真的上線用**，需要拿實際場域（不同桿位、路段、時段）的少量標註資料重新驗證門檻。", "",
             "---", "",
             f"**來源**：`{src_json.name}`（指標）＋ `{Path(d['eval_json']).name}`、`{Path(d['deg_json']).name}`（真實 mAP）"

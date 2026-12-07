@@ -1,0 +1,469 @@
+{
+  "exp": "baseline",
+  "weights": "runs/baseline/weights/best.pt",
+  "eval_json": "results/baseline_eval.json",
+  "deg_json": "results/baseline_degradation.json",
+  "feat_layer": 10,
+  "n_ref": 500,
+  "ref_npz": "site_risk_ref.npz",
+  "env": {
+    "python": "3.13.18",
+    "platform": "linux",
+    "git_hash": "efc4267",
+    "torch": "2.14.1+cpu",
+    "cuda_available": false,
+    "mps_available": false,
+    "ultralytics": "8.4.127",
+    "albumentations": "2.0.8",
+    "opencv": "4.14.0",
+    "numpy": "2.4.6"
+  },
+  "rows": [
+    {
+      "split": "test_base",
+      "kind": "real",
+      "n_images": 2000,
+      "n_images_no_detection": 0,
+      "conf_mean": 0.83637,
+      "conf_entropy": 0.64057,
+      "feat_fd": 0.24191,
+      "map50": 0.995,
+      "map50_95": 0.75945
+    },
+    {
+      "split": "test_db",
+      "kind": "real",
+      "n_images": 2000,
+      "n_images_no_detection": 1,
+      "conf_mean": 0.8112,
+      "conf_entropy": 0.68552,
+      "feat_fd": 1.47596,
+      "map50": 0.94973,
+      "map50_95": 0.47818
+    },
+    {
+      "split": "test_fn",
+      "kind": "real",
+      "n_images": 2000,
+      "n_images_no_detection": 0,
+      "conf_mean": 0.77956,
+      "conf_entropy": 0.72728,
+      "feat_fd": 0.83922,
+      "map50": 0.97412,
+      "map50_95": 0.53155
+    },
+    {
+      "split": "test_rotate",
+      "kind": "real",
+      "n_images": 2000,
+      "n_images_no_detection": 0,
+      "conf_mean": 0.83888,
+      "conf_entropy": 0.62973,
+      "feat_fd": 0.8134,
+      "map50": 0.99393,
+      "map50_95": 0.6578
+    },
+    {
+      "split": "test_tilt",
+      "kind": "real",
+      "n_images": 2000,
+      "n_images_no_detection": 0,
+      "conf_mean": 0.83431,
+      "conf_entropy": 0.63783,
+      "feat_fd": 0.86221,
+      "map50": 0.99467,
+      "map50_95": 0.58638
+    },
+    {
+      "split": "test_weather",
+      "kind": "real",
+      "n_images": 2000,
+      "n_images_no_detection": 0,
+      "conf_mean": 0.83551,
+      "conf_entropy": 0.64255,
+      "feat_fd": 0.229,
+      "map50": 0.995,
+      "map50_95": 0.74873
+    },
+    {
+      "split": "test_blur",
+      "kind": "real",
+      "n_images": 2000,
+      "n_images_no_detection": 0,
+      "conf_mean": 0.80299,
+      "conf_entropy": 0.70302,
+      "feat_fd": 1.40392,
+      "map50": 0.97891,
+      "map50_95": 0.57144
+    },
+    {
+      "split": "test_challenge",
+      "kind": "real",
+      "n_images": 2000,
+      "n_images_no_detection": 0,
+      "conf_mean": 0.79387,
+      "conf_entropy": 0.72167,
+      "feat_fd": 0.53113,
+      "map50": 0.99182,
+      "map50_95": 0.63251
+    },
+    {
+      "split": "pert_fog_L1",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 0,
+      "conf_mean": 0.78586,
+      "conf_entropy": 0.73677,
+      "feat_fd": 2.22474,
+      "map50": 0.995,
+      "map50_95": 0.6756
+    },
+    {
+      "split": "pert_fog_L2",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 0,
+      "conf_mean": 0.77814,
+      "conf_entropy": 0.73273,
+      "feat_fd": 3.65575,
+      "map50": 0.99439,
+      "map50_95": 0.66574
+    },
+    {
+      "split": "pert_fog_L3",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 1,
+      "conf_mean": 0.72762,
+      "conf_entropy": 0.73081,
+      "feat_fd": 7.24162,
+      "map50": 0.97185,
+      "map50_95": 0.63813
+    },
+    {
+      "split": "pert_lowlight_L1",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 2,
+      "conf_mean": 0.79285,
+      "conf_entropy": 0.71477,
+      "feat_fd": 0.15242,
+      "map50": 0.985,
+      "map50_95": 0.61723
+    },
+    {
+      "split": "pert_lowlight_L2",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 11,
+      "conf_mean": 0.72207,
+      "conf_entropy": 0.6672,
+      "feat_fd": 1.33325,
+      "map50": 0.92372,
+      "map50_95": 0.55729
+    },
+    {
+      "split": "pert_lowlight_L3",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 193,
+      "conf_mean": 0.14133,
+      "conf_entropy": 0.19264,
+      "feat_fd": 12.13388,
+      "map50": 0.2182,
+      "map50_95": 0.1255
+    },
+    {
+      "split": "pert_motion_blur_L1",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 0,
+      "conf_mean": 0.80026,
+      "conf_entropy": 0.71814,
+      "feat_fd": 0.03491,
+      "map50": 0.995,
+      "map50_95": 0.67424
+    },
+    {
+      "split": "pert_motion_blur_L2",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 0,
+      "conf_mean": 0.7992,
+      "conf_entropy": 0.71967,
+      "feat_fd": 0.03079,
+      "map50": 0.995,
+      "map50_95": 0.67597
+    },
+    {
+      "split": "pert_motion_blur_L3",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 0,
+      "conf_mean": 0.8,
+      "conf_entropy": 0.71851,
+      "feat_fd": 0.09659,
+      "map50": 0.995,
+      "map50_95": 0.64993
+    },
+    {
+      "split": "pert_none_L0",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 0,
+      "conf_mean": 0.80048,
+      "conf_entropy": 0.71756,
+      "feat_fd": 0.04215,
+      "map50": 0.995,
+      "map50_95": 0.67118
+    },
+    {
+      "split": "pert_rain_L1",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 2,
+      "conf_mean": 0.77698,
+      "conf_entropy": 0.72896,
+      "feat_fd": 1.36402,
+      "map50": 0.99474,
+      "map50_95": 0.62462
+    },
+    {
+      "split": "pert_rain_L2",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 1,
+      "conf_mean": 0.77892,
+      "conf_entropy": 0.72661,
+      "feat_fd": 0.74862,
+      "map50": 0.995,
+      "map50_95": 0.62692
+    },
+    {
+      "split": "pert_rain_L3",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 10,
+      "conf_mean": 0.57406,
+      "conf_entropy": 0.66973,
+      "feat_fd": 7.25066,
+      "map50": 0.81681,
+      "map50_95": 0.43013
+    },
+    {
+      "split": "pert_sensor_noise_L1",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 0,
+      "conf_mean": 0.80471,
+      "conf_entropy": 0.70893,
+      "feat_fd": 0.35371,
+      "map50": 0.995,
+      "map50_95": 0.67908
+    },
+    {
+      "split": "pert_sensor_noise_L2",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 2,
+      "conf_mean": 0.74402,
+      "conf_entropy": 0.72628,
+      "feat_fd": 2.49837,
+      "map50": 0.985,
+      "map50_95": 0.65639
+    },
+    {
+      "split": "pert_sensor_noise_L3",
+      "kind": "pert",
+      "n_images": 300,
+      "n_images_no_detection": 60,
+      "conf_mean": 0.42738,
+      "conf_entropy": 0.56235,
+      "feat_fd": 5.15621,
+      "map50": 0.82492,
+      "map50_95": 0.50866
+    }
+  ],
+  "corr": {
+    "all": {
+      "map50_95": {
+        "conf_mean": {
+          "rho": 0.5313,
+          "p_value": 0.0075,
+          "ci95": [
+            0.1269,
+            0.8211
+          ],
+          "n": 24
+        },
+        "conf_entropy": {
+          "rho": 0.2591,
+          "p_value": 0.2214,
+          "ci95": [
+            -0.2107,
+            0.6564
+          ],
+          "n": 24
+        },
+        "feat_fd": {
+          "rho": -0.5861,
+          "p_value": 0.0026,
+          "ci95": [
+            -0.8286,
+            -0.2017
+          ],
+          "n": 24
+        }
+      },
+      "map50": {
+        "conf_mean": {
+          "rho": 0.5789,
+          "p_value": 0.003,
+          "ci95": [
+            0.1784,
+            0.8503
+          ],
+          "n": 24
+        },
+        "conf_entropy": {
+          "rho": 0.3002,
+          "p_value": 0.1541,
+          "ci95": [
+            -0.1283,
+            0.6543
+          ],
+          "n": 24
+        },
+        "feat_fd": {
+          "rho": -0.7379,
+          "p_value": 0.0,
+          "ci95": [
+            -0.9076,
+            -0.4421
+          ],
+          "n": 24
+        }
+      }
+    },
+    "real": {
+      "map50_95": {
+        "conf_mean": {
+          "rho": 0.6905,
+          "p_value": 0.058,
+          "ci95": [
+            -0.0382,
+            1.0
+          ],
+          "n": 8
+        },
+        "conf_entropy": {
+          "rho": -0.5238,
+          "p_value": 0.1827,
+          "ci95": [
+            -0.9231,
+            0.2055
+          ],
+          "n": 8
+        },
+        "feat_fd": {
+          "rho": -0.881,
+          "p_value": 0.0039,
+          "ci95": [
+            -1.0,
+            -0.3924
+          ],
+          "n": 8
+        }
+      },
+      "map50": {
+        "conf_mean": {
+          "rho": 0.6826,
+          "p_value": 0.0621,
+          "ci95": [
+            0.039,
+            0.9808
+          ],
+          "n": 8
+        },
+        "conf_entropy": {
+          "rho": -0.6108,
+          "p_value": 0.1077,
+          "ci95": [
+            -0.8735,
+            0.2211
+          ],
+          "n": 8
+        },
+        "feat_fd": {
+          "rho": -0.7785,
+          "p_value": 0.0229,
+          "ci95": [
+            -1.0,
+            -0.0886
+          ],
+          "n": 8
+        }
+      }
+    },
+    "pert": {
+      "map50_95": {
+        "conf_mean": {
+          "rho": 0.8118,
+          "p_value": 0.0001,
+          "ci95": [
+            0.4895,
+            0.9523
+          ],
+          "n": 16
+        },
+        "conf_entropy": {
+          "rho": 0.5088,
+          "p_value": 0.0441,
+          "ci95": [
+            -0.1115,
+            0.8657
+          ],
+          "n": 16
+        },
+        "feat_fd": {
+          "rho": -0.6118,
+          "p_value": 0.0118,
+          "ci95": [
+            -0.9008,
+            -0.1291
+          ],
+          "n": 16
+        }
+      },
+      "map50": {
+        "conf_mean": {
+          "rho": 0.8988,
+          "p_value": 0.0,
+          "ci95": [
+            0.6824,
+            0.9788
+          ],
+          "n": 16
+        },
+        "conf_entropy": {
+          "rho": 0.4901,
+          "p_value": 0.054,
+          "ci95": [
+            -0.1511,
+            0.8373
+          ],
+          "n": 16
+        },
+        "feat_fd": {
+          "rho": -0.7959,
+          "p_value": 0.0002,
+          "ci95": [
+            -0.9495,
+            -0.4729
+          ],
+          "n": 16
+        }
+      }
+    }
+  }
+}
