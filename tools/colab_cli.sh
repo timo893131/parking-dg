@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 CMD=${1:?usage: up|start|tail|pull|push-state}
 S=${2:-pdg}
 NB=notebooks/colab_runner.ipynb
-LOCAL_STATE=colab_state        # 已在 .gitignore；確認無誤的結果再拷進 results/
+LOCAL_STATE=${PDG_LOCAL_STATE:-colab_state}        # 已在 .gitignore；確認無誤的結果再拷進 results/
 
 rexec() { colab exec -s "$S"; }
 

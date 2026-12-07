@@ -16,3 +16,4 @@ kaggle.json
 *.zip
 pert_detections/
 colab_state/
+colab_state_cpu/
