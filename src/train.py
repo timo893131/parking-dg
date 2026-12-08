@@ -40,8 +40,15 @@ def write_data_yaml(ds_root: Path, train_split: str, val_split: str, out: Path) 
 
 def build_trainer(cfg: dict):
     """回傳自訂 trainer 類別，或 None（= ultralytics 預設，跟 baseline 完全相同）。
-    表③ 的訓練期增強在這裡掛進去，見 src/augment.py。"""
-    return None
+    表③ 的訓練期增強／前處理在這裡掛進去，見 src/augment.py。"""
+    physaug, pre = cfg.get("physaug"), cfg.get("preprocess")
+    if pre not in (None, "clahe"):
+        raise SystemExit(f"未知的 preprocess: {pre}")
+    if not physaug and not pre:
+        return None
+    from src.augment import make_trainer
+
+    return make_trainer(physaug, pre == "clahe")
 
 
 def main() -> None:
@@ -54,15 +61,20 @@ def main() -> None:
     ap.add_argument("--runs-dir", default=None,
                     help="checkpoint 輸出根目錄，預設 <repo>/runs。Colab 指到 Google Drive 以便斷線續跑")
     ap.add_argument("--device", default=None)
+    ap.add_argument("--seed", type=int, default=None,
+                    help="覆寫 config 的 seed（用於重複實驗），實驗名稱自動加 _s<seed>，meta.json 會記錄")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
-    if args.ds:
-        cfg["ds_root"] = args.ds
 
     if args.smoke:
         cfg.update(cfg.get("smoke", {}))
-        cfg["name"] = "smoke"
+        cfg["name"] = "smoke" if cfg["name"] == "baseline" else f"smoke_{cfg['name']}"
+    if args.seed is not None and args.seed != cfg["seed"]:
+        cfg["seed"] = args.seed
+        cfg["name"] = f"{cfg['name']}_s{args.seed}"
+    if args.ds:   # 放在 smoke 之後：--smoke --ds X 時用 X，不被 smoke 的預設路徑蓋掉
+        cfg["ds_root"] = args.ds
 
     ds_root = Path(cfg["ds_root"])
     if not (ds_root / "images").is_dir():

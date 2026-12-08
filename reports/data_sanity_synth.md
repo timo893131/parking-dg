@@ -19,7 +19,7 @@
 
 ## 2. 跨 split 洩漏檢查
 
-✅ 所有 split 兩兩互斥，重複檔名數為 0。
+✅ train / val / test_base 與所有其他 split 兩兩互斥，重複檔名數為 0。
 
 ## 3. 標註格式抽查（每個 split 抽 50 筆）
 

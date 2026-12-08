@@ -38,7 +38,9 @@ def discover_splits(ds_root: Path) -> list[str]:
     return [s for s in ORDER if s in found] + [s for s in found if s not in ORDER]
 
 
-def eval_split(model, ds_root: Path, split: str, tmp_dir: Path, imgsz: int, device: str) -> dict:
+def eval_split(model, ds_root: Path, split: str, tmp_dir: Path, imgsz: int, device: str,
+               validator=None) -> dict:
+    """validator：None = ultralytics 預設；表③ 的 CLAHE 模型傳 src.augment.make_validator(True)。"""
     y = tmp_dir / f"data_{split}.yaml"
     y.parent.mkdir(parents=True, exist_ok=True)
     y.write_text(
@@ -50,8 +52,9 @@ def eval_split(model, ds_root: Path, split: str, tmp_dir: Path, imgsz: int, devi
         }, sort_keys=False),
         encoding="utf-8",
     )
-    r = model.val(data=str(y), imgsz=imgsz, device=device, split="val",
-                  verbose=False, plots=False, save_json=False)
+    r = model.val(data=str(y), imgsz=imgsz, device=device, split="val", validator=validator,
+                  verbose=False, plots=False, save_json=False, project=str(tmp_dir / "_val"), name="v",
+                  exist_ok=True)
     b = r.box
     return {
         "split": split,
@@ -71,7 +74,8 @@ PALETTE = {
 
 
 def render_figure(rows: list[dict], exp: str, src_json: Path, env: dict, out_path: Path) -> None:
-    """畫 table1 長條圖：mAP@0.5 per 子集，標出落差最大的子集。"""
+    """畫 table1 長條圖：主要指標 mAP@0.5:0.95（實心長條），mAP@0.5 以空心橫線標在同一根柱上，
+    標出落差最大的子集。mAP@0.5 在 CCPD 已接近飽和（Base 0.995），看不出差異，所以不當主指標。"""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -83,10 +87,11 @@ def render_figure(rows: list[dict], exp: str, src_json: Path, env: dict, out_pat
 
     ordered = [r for s in ORDER for r in rows if r["split"] == s]
     labels = [LABELS.get(r["split"], r["split"]).split("（")[0] for r in ordered]
-    values = [r["map50"] for r in ordered]
+    values = [r["map50_95"] for r in ordered]
+    values50 = [r["map50"] for r in ordered]
 
     non_base = [(i, r) for i, r in enumerate(ordered) if r["split"] != "test_base"]
-    worst_idx = min(non_base, key=lambda t: t[1]["map50"])[0] if non_base else None
+    worst_idx = min(non_base, key=lambda t: t[1]["map50_95"])[0] if non_base else None
 
     colors = []
     for i, r in enumerate(ordered):
@@ -103,9 +108,14 @@ def render_figure(rows: list[dict], exp: str, src_json: Path, env: dict, out_pat
     for bar, v in zip(bars, values):
         ax.text(bar.get_x() + bar.get_width() / 2, v + 0.01, f"{v:.3f}",
                  ha="center", va="bottom", fontsize=12, color=PALETTE["text"])
+    for bar, v in zip(bars, values50):
+        x0, w = bar.get_x(), bar.get_width()
+        ax.plot([x0, x0 + w], [v, v], color=PALETTE["text"], linewidth=1.4, linestyle="--")
+    ax.plot([], [], color=PALETTE["text"], linestyle="--", label="mAP@0.5（次要，已飽和）")
+    ax.legend(loc="upper right", fontsize=10, frameon=False)
 
-    ax.set_ylim(0, 1.08)
-    ax.set_ylabel("mAP@0.5", fontsize=13)
+    ax.set_ylim(0, 1.16)
+    ax.set_ylabel("mAP@0.5:0.95（主要指標）", fontsize=13)
     ax.set_title(f"表① 場域落差 — {exp}（YOLO11n, CCPD-Base 訓練）", fontsize=14, pad=14)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -114,7 +124,7 @@ def render_figure(rows: list[dict], exp: str, src_json: Path, env: dict, out_pat
 
     fig.text(0.01, 0.01,
               f"來源: {src_json.name}  commit: {env.get('git_hash', 'unknown')}  "
-              f"灰=Base 參考　橘=落差最大子集",
+              f"灰=Base 參考　橘=mAP@0.5:0.95 落差最大子集",
               fontsize=9, color=PALETTE["text"])
 
     fig.tight_layout(rect=(0, 0.03, 1, 1))
@@ -125,30 +135,37 @@ def render_figure(rows: list[dict], exp: str, src_json: Path, env: dict, out_pat
 
 def render_table(rows: list[dict], exp: str, src_json: Path, env: dict) -> str:
     base = next((r for r in rows if r["split"] == "test_base"), None)
+
+    def gap(r, key):
+        if not base or base[key] <= 0 or r["split"] == "test_base":
+            return "—"
+        return f"{(r[key] - base[key]) / base[key] * 100:+.1f}%"
+
     out = [
         "# 表① 場域落差",
         "",
-        f"實驗：`{exp}`　權重訓練於 CCPD-Base，測試於各子集。",
+        f"實驗：`{exp}`　權重訓練於 CCPD-Base，測試於各子集（每子集 2000 張）。",
         "",
-        "| 子集 | mAP@0.5 | mAP@0.5:0.95 | Precision | Recall | 相對 Base 落差 |",
-        "|---|---:|---:|---:|---:|---:|",
+        "**主要指標是 mAP@0.5:0.95**：mAP@0.5 在 CCPD 上已接近飽和（Base 0.995，其他子集 0.95–0.995），"
+        "看不出場域差異；mAP@0.5:0.95 要求框更準，才拉得開。mAP@0.5 保留為次要指標。",
+        "",
+        "| 子集 | **mAP@0.5:0.95** | 相對 Base | mAP@0.5 | 相對 Base | Precision | Recall |",
+        "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for r in rows:
-        if base and base["map50"] > 0:
-            delta = (r["map50"] - base["map50"]) / base["map50"] * 100
-            gap = "—" if r["split"] == "test_base" else f"{delta:+.1f}%"
-        else:
-            gap = "—"
         out.append(
-            f"| {LABELS.get(r['split'], r['split'])} | {r['map50']:.4f} | "
-            f"{r['map50_95']:.4f} | {r['precision']:.4f} | {r['recall']:.4f} | {gap} |"
+            f"| {LABELS.get(r['split'], r['split'])} | **{r['map50_95']:.4f}** | {gap(r, 'map50_95')} | "
+            f"{r['map50']:.4f} | {gap(r, 'map50')} | {r['precision']:.4f} | {r['recall']:.4f} |"
         )
     out += [
+        "",
+        "> 子集之間有部分重疊（CCPD 官方子集非互斥，例如同一張圖可能同時屬於 Blur 與 DB），"
+        "各列不是獨立樣本；train/val 與所有測試子集則零重疊。見 `reports/audit_2026-08-25.md` 第 1 項。",
         "",
         "---",
         "",
         f"**來源**：`{src_json}`　**commit**：`{env.get('git_hash', 'unknown')}`　"
-        f"**ultralytics**：{env.get('ultralytics', 'n/a')}",
+        f"**ultralytics**：{env.get('ultralytics', 'n/a')}　**GPU**：{env.get('gpu', 'n/a')}",
         "",
         "所有數字由 `src/eval.py` 直接從 ultralytics 回傳值寫入，未經任何人工調整。",
     ]

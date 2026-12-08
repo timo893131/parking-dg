@@ -34,7 +34,7 @@ LINE_COLORS = {
 
 
 def render_table(rows: list[dict], exp: str, src_json: Path, env: dict, base_map50: float | None,
-                  n_images: int | None = None) -> str:
+                  n_images: int | None = None, l0_row: dict | None = None) -> str:
     by_dim: dict[str, dict[str, dict]] = {d: {} for d in DIMENSIONS}
     for r in rows:
         by_dim[r["dim"]][r["level"]] = r
@@ -43,70 +43,75 @@ def render_table(rows: list[dict], exp: str, src_json: Path, env: dict, base_map
            f"實驗：`{exp}`　權重同表①的 baseline，未重新訓練。測試端擾動為第三方 "
            f"`albumentations`（見 `src/perturb.py`），與訓練完全無關。", ""]
     if n_images:
-        out.append(f"每個 (維度, 強度) 組合評估 val 集前 {n_images} 張（固定子集，非全部 2000 張——"
-                    f"這是輔助性的擾動曲線，用小樣本把 15 種組合的總執行時間控制住，見下方限制說明）。")
+        out += [f"每個 (維度, 強度) 組合評估 val 集前 {n_images} 張（固定子集，非全部 2000 張——"
+                f"這是輔助性的擾動曲線，用小樣本把 15 種組合的總執行時間控制住）。", ""]
+
+    if l0_row:
+        out += [f"**L0 無擾動參考**（在同一批 val 前 {n_images} 張上實測）："
+                f"mAP@0.5:0.95 = **{l0_row['map50_95']:.4f}**、mAP@0.5 = {l0_row['map50']:.4f}", ""]
+    elif base_map50 is not None:
+        out += [f"**L0 無擾動參考：未測。** 這份結果檔是舊版程式產生的，L0 的 mAP@0.5 = {base_map50:.4f} "
+                f"是借用表① `test_base` 的整體數字（不是同一批圖片，見 `reports/audit_2026-08-25.md` 第 5 項），"
+                f"mAP@0.5:0.95 的 L0 沒有量。`notebooks/colab_runner.ipynb` 的表② cell 會重跑並實測 L0。", ""]
+
+    for key, title in (("map50_95", "mAP@0.5:0.95（主要指標）"), ("map50", "mAP@0.5（次要指標）")):
+        ref = l0_row[key] if l0_row else None
+        out += [f"## {title}", "", "| 擾動維度 | L0 | L1 | L2 | L3 | L3 相對 L0 |", "|---|---:|---:|---:|---:|---:|"]
+        for d in DIMENSIONS:
+            cells = []
+            for lv in LEVELS:
+                r = by_dim[d].get(lv)
+                cells.append(f"{r[key]:.4f}" if r else "未測")
+            l3 = by_dim[d].get("L3")
+            rel = f"{(l3[key] - ref) / ref * 100:+.1f}%" if (ref and l3) else "—"
+            out.append(f"| {DIM_LABELS.get(d, d)}（{d}） | {f'{ref:.4f}' if ref else '未測'} | "
+                       f"{cells[0]} | {cells[1]} | {cells[2]} | {rel} |")
         out.append("")
 
-    if base_map50 is not None:
-        out.append(f"無擾動參考（L0，在**同一批** val 前 {n_images or ''} 張圖片上實測，"
-                    f"跟 15 組擾動用的是同一個子集，不是借用表①的 test_base 整體數字）："
-                    f"mAP@0.5 = {base_map50:.4f}")
-        out.append("")
-
-    out.append("| 擾動維度 | L1 | L2 | L3 |")
-    out.append("|---|---:|---:|---:|")
-    for d in DIMENSIONS:
-        cells = []
-        for lv in LEVELS:
-            r = by_dim[d].get(lv)
-            cells.append(f"{r['map50']:.4f}" if r else "—")
-        out.append(f"| {DIM_LABELS.get(d, d)}（{d}） | {cells[0]} | {cells[1]} | {cells[2]} |")
-
-    out += ["", "---", "",
+    out += ["---", "",
             f"**來源**：`{src_json.name}`　**commit**：`{env.get('git_hash', 'unknown')}`　"
-            f"**ultralytics**：{env.get('ultralytics', 'n/a')}", "",
-            "數字皆為 mAP@0.5，來自 `src/eval.py` 的 `eval_split()`，與表①同一套評估邏輯。",
+            f"**ultralytics**：{env.get('ultralytics', 'n/a')}　**GPU**：{env.get('gpu', 'n/a')}", "",
+            "數字來自 `src/eval.py` 的 `eval_split()`，與表①同一套評估邏輯。",
             "擾動只作用在測試時的 val 集圖片上，訓練權重完全未變動、未重訓。"]
     return "\n".join(out) + "\n"
 
 
 def render_figure(rows: list[dict], exp: str, src_json: Path, env: dict,
-                   base_map50: float | None, out_path: Path) -> None:
+                   base_map50: float | None, out_path: Path, l0_row: dict | None = None) -> None:
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    plt.rcParams["font.size"] = 12
-    plt.rcParams["font.sans-serif"] = CJK_FONTS
-    plt.rcParams["axes.unicode_minus"] = False
+    from src.utils import setup_plot_fonts
+
+    setup_plot_fonts()
 
     by_dim: dict[str, dict[str, dict]] = {d: {} for d in DIMENSIONS}
     for r in rows:
         by_dim[r["dim"]][r["level"]] = r
 
-    x_labels = (["L0\n(無擾動)"] if base_map50 is not None else []) + LEVELS
+    x_labels = (["L0\n(無擾動)"] if l0_row else []) + LEVELS
     x = list(range(len(x_labels)))
 
-    fig, ax = plt.subplots(figsize=(9, 5.5))
-    for d in DIMENSIONS:
-        ys = ([base_map50] if base_map50 is not None else [])
-        ys += [by_dim[d].get(lv, {}).get("map50") for lv in LEVELS]
-        ax.plot(x, ys, marker="o", linewidth=2.2, color=LINE_COLORS.get(d), label=DIM_LABELS.get(d, d))
-
-    ax.set_xticks(x)
-    ax.set_xticklabels(x_labels, fontsize=12)
-    ax.set_ylabel("mAP@0.5", fontsize=13)
-    ax.set_title(f"表② 跨擾動退化曲線 — {exp}", fontsize=14, pad=14)
-    ax.set_ylim(0, 1.05)
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    ax.legend(fontsize=11, loc="lower left")
-    ax.tick_params(axis="y", labelsize=12)
-
-    fig.text(0.01, 0.01, f"來源: {src_json.name}  commit: {env.get('git_hash', 'unknown')}",
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5.5), sharey=True)
+    for ax, (key, title) in zip(axes, (("map50_95", "mAP@0.5:0.95（主要）"), ("map50", "mAP@0.5（次要）"))):
+        for d in DIMENSIONS:
+            ys = ([l0_row[key]] if l0_row else []) + [by_dim[d].get(lv, {}).get(key) for lv in LEVELS]
+            ax.plot(x, ys, marker="o", linewidth=2.2, color=LINE_COLORS.get(d), label=DIM_LABELS.get(d, d))
+        ax.set_xticks(x)
+        ax.set_xticklabels(x_labels, fontsize=12)
+        ax.set_title(title, fontsize=13)
+        ax.set_ylim(0, 1.05)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+    axes[0].set_ylabel("mAP", fontsize=13)
+    axes[0].legend(fontsize=11, loc="lower left")
+    fig.suptitle(f"表② 跨擾動退化曲線 — {exp}", fontsize=14)
+    note = "" if l0_row else "　（L0 未實測：舊版結果檔，待 Colab 重跑）"
+    fig.text(0.01, 0.01, f"來源: {src_json.name}  commit: {env.get('git_hash', 'unknown')}{note}",
               fontsize=9, color="#26313C")
-    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    fig.tight_layout(rect=(0, 0.03, 1, 0.94))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, dpi=150)
@@ -121,10 +126,11 @@ def regenerate_from_json(json_path: Path) -> None:
 
     rep_name = "smoke_table2.md" if exp.startswith("smoke") else "table2_degradation.md"
     rep = REPO_ROOT / "reports" / rep_name
-    rep.write_text(render_table(rows, exp, json_path, env, base_map50, n_images), encoding="utf-8")
+    l0_row = d.get("l0_row")
+    rep.write_text(render_table(rows, exp, json_path, env, base_map50, n_images, l0_row), encoding="utf-8")
 
     fig_p = REPO_ROOT / "results" / "figs" / f"{exp}_table2_degradation.png"
-    render_figure(rows, exp, json_path, env, base_map50, fig_p)
+    render_figure(rows, exp, json_path, env, base_map50, fig_p, l0_row)
 
     print(f"[eval_degradation] 已從 {json_path} 重新產生：\n  {rep}\n  {fig_p}")
 
@@ -201,10 +207,10 @@ def main() -> None:
 
     rep_name = "smoke_table2.md" if exp.startswith("smoke") else "table2_degradation.md"
     rep = REPO_ROOT / "reports" / rep_name
-    rep.write_text(render_table(rows, exp, json_p, env, base_map50, args.n_images), encoding="utf-8")
+    rep.write_text(render_table(rows, exp, json_p, env, base_map50, args.n_images, l0_row), encoding="utf-8")
 
     fig_p = REPO_ROOT / "results" / "figs" / f"{exp}_table2_degradation.png"
-    render_figure(rows, exp, json_p, env, base_map50, fig_p)
+    render_figure(rows, exp, json_p, env, base_map50, fig_p, l0_row)
 
     print(f"\n[eval_degradation] 完成。\n  {json_p}\n  {rep}\n  {fig_p}")
 
