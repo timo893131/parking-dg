@@ -28,8 +28,13 @@ def test_notebook_runs_end_to_end(tmp_path):
         skip = {"__pycache__", ".pytest_cache"}
         if top:
             skip |= {"workspace", "data"}   # 只略過根目錄的資料夾，src/data 要保留
+            skip |= {n for n in names if n.startswith(("colab_state", "kaggle_state"))}   # 本機下載的 VM 狀態，不屬於 repo
         if Path(d) == REPO / "runs":
             skip |= {n for n in names if n != "baseline"}
+        # 正式的表③ 與失敗分析結果依賴 runs/ 裡的正式模型（上面已略過）；模擬「還沒跑過」的狀態，
+        # 否則 render 會從正式結果選出 smoke 環境裡不存在的最佳設定
+        if Path(d) == REPO / "results":
+            skip |= {"table3", "failure"}
         return [n for n in names if n in skip]
 
     shutil.copytree(REPO, repo_copy, symlinks=True, ignore=ignore)

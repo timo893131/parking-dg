@@ -239,6 +239,52 @@ def render_seed_check(data) -> list[str]:
     return out
 
 
+def render_testtime_note(summary) -> list[str]:
+    """規則只在「訓練設定」中挑；若不重訓的測試端 CLAHE 在同一個指標上更高，照實寫出來。"""
+    ms = summary.get("models", {})
+    best, tt = summary.get("best_exp"), ms.get("baseline_testclahe")
+    if not (best and tt and ms.get(best)) or tt["mean_delta_map50_95_real_nonbase"] is None:
+        return []
+    b = ms[best]
+    if tt["mean_delta_map50_95_real_nonbase"] <= b["mean_delta_map50_95_real_nonbase"]:
+        return []
+    return [f"**注意**：規則只在需要重訓的設定中挑選。不重訓、只在測試端加 CLAHE 的 baseline，真實子集平均 Δ "
+            f"（{tt['mean_delta_map50_95_real_nonbase']:+.4f}）反而高於 {exp_label(best)}"
+            f"（{b['mean_delta_map50_95_real_nonbase']:+.4f}）；但它在 {tt['n_compared']} 格中有 {tt['n_down']} 格 ▼"
+            f"（{exp_label(best)} 只有 {b['n_down']} 格），主要掉在合成擾動。兩者都只有一個 seed。", ""]
+
+
+def render_cross_table2(data) -> list[str]:
+    """表③ 的擾動影像是在這次執行重新生成的；跟表② 的 baseline 數字比一次，差多少就寫多少。"""
+    t2 = REPO_ROOT / "results" / "baseline_degradation.json"
+    if "baseline" not in data or not t2.exists():
+        return []
+    d2 = json.loads(t2.read_text(encoding="utf-8"))
+    ref = {r["split"]: r for r in d2["rows"]}
+    if d2.get("l0_row"):
+        ref["pert_none_L0"] = d2["l0_row"]
+    diffs = []
+    for r in data["baseline"]["rows"]:
+        if r["split"] in ref:
+            for k in ("map50_95", "map50"):
+                diffs.append((abs(r[k] - ref[r["split"]][k]), k, r["split"], ref[r["split"]][k], r[k]))
+    if not diffs:
+        return []
+    e3, e2 = data["baseline"].get("env") or {}, d2.get("env") or {}
+    fmt = lambda e: "、".join(f"{k} {e.get(k) or '未記錄'}" for k in ("albumentations", "opencv", "numpy"))
+    out = ["", "## 合成擾動的 baseline 數字為什麼跟表② 不同", "",
+           f"表③ 的擾動影像是這次執行（commit `{e3.get('git_hash', '?')}`，{fmt(e3)}）用同一函式、同 seed 重新生成的；"
+           f"表② 是另一次執行（commit `{e2.get('git_hash', '?')}`，{fmt(e2)}）。同一顆 baseline 在兩次生成的影像上："]
+    for k, lab in (("map50_95", "mAP@0.5:0.95"), ("map50", "mAP@0.5")):
+        dk = [x for x in diffs if x[1] == k]
+        mx = max(dk)
+        out.append(f"- {lab}：最大差 {mx[0]:.4f}（{pert_label(mx[2])}：表② {mx[3]:.4f} → 表③ {mx[4]:.4f}），"
+                   f"中位數 {sorted(x[0] for x in dk)[len(dk) // 2]:.4f}")
+    out += ["", "**表③ 內部的比較仍然有效**：五個模型是在同一次執行、同一批重新生成的影像上評估的。"
+            "但**不要拿表③ 的數字去跟表② 的數字相減**；要講改善幅度，一律用表③ 自己的 baseline 欄。", ""]
+    return out
+
+
 def render_figure(data, summary, out_path: Path) -> None:
     import matplotlib
 
@@ -322,6 +368,7 @@ def cmd_render(args) -> None:
                      if md is not None else f"| {exp_label(e)} | 未測 | | | |")
     lines += ["", f"依事先定的規則（只看真實子集平均 Δ），最佳訓練設定：**{exp_label(summary['best_exp'])}**"
               if summary["best_exp"] else "最佳訓練設定：未測", ""]
+    lines += render_testtime_note(summary)
 
     lines += ["## 真實子集：mAP@0.5:0.95（主要指標）", ""] + _table(data, real, "map50_95", lambda s: LABELS.get(s, s))
     lines += ["", "## 真實子集：mAP@0.5（次要指標）", ""] + _table(data, real, "map50", lambda s: LABELS.get(s, s))
@@ -329,6 +376,7 @@ def cmd_render(args) -> None:
               "霧、雨、感測器雜訊三個維度**完全沒有出現在訓練增強裡**，是真正沒見過的退化。", ""]
     lines += _table(data, pert, "map50_95", pert_label)
     lines += ["", "## 合成擾動：mAP@0.5", ""] + _table(data, pert, "map50", pert_label)
+    lines += render_cross_table2(data)
     lines += ["", "## 重複性（第二個 seed）", ""] + render_seed_check(data)
     lines += ["", "## 訓練規格（證明每個設定只改一個因素）", ""] + render_spec(data)
     lines += ["", "## 增強與測試擾動的差異（避免評估洩漏）", ""] + describe_presets()

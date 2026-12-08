@@ -2,11 +2,11 @@
 
 | 格式 | 在哪量 | 怎麼做 |
 |---|---|---|
-| PyTorch FP32 | CPU（本環境 + Colab）、T4 | ultralytics 模型 fuse 後直接 forward |
+| PyTorch FP32 | CPU（本環境 + Kaggle/Colab）、T4 | ultralytics 模型 fuse 後直接 forward |
 | ONNX Runtime FP32 | CPU | `yolo export format=onnx`（opset 預設、static 1×3×640×640） |
 | ONNX Runtime INT8（靜態 QDQ） | CPU | onnxruntime `quantize_static`，per-channel，校正用 **train** 前 N 張（不是評估用的圖） |
 | ONNX Runtime INT8（偵測頭保留 FP32） | CPU | 同上，但最後一層 Detect 頭（框回歸 DFL + 分類）不量化——YOLO 的框回歸對量化最敏感，這是常見的混合精度做法 |
-| TensorRT FP16 / INT8 | Colab T4 | ultralytics `format=engine half/int8`，INT8 校正同樣用 train 子集 |
+| TensorRT FP16 / INT8 | Kaggle/Colab T4 | ultralytics `format=engine half/int8`，INT8 校正同樣用 train 子集 |
 
 量測規則（edge-bench agent 硬性要求）：
 - 延遲 = **模型前向**（固定 1×3×640×640 輸入，不含讀圖、letterbox、NMS），batch=1
@@ -18,7 +18,7 @@
 用法：
     # 本環境 CPU（沒有 CCPD → 只量延遲與大小，mAP 寫「未測」）
     python -m src.edge_bench run --tag baseline --weights runs/baseline/weights/best.pt --device cpu --threads 4 1
-    # Colab：CPU + T4，含 mAP 與 TensorRT
+    # Kaggle / Colab：CPU + T4，含 mAP 與 TensorRT
     python -m src.edge_bench run --tag baseline --weights runs/baseline/weights/best.pt --device cpu --ds /content/ds
     python -m src.edge_bench run --tag baseline --weights runs/baseline/weights/best.pt --device cuda --ds /content/ds --trt
     # 彙整（任何地方）
@@ -369,6 +369,37 @@ def cmd_run(args) -> None:
 # --------------------------------------------------------------------------- #
 # render
 # --------------------------------------------------------------------------- #
+COLLAPSE_FRAC = 0.5   # 量化後 mAP@0.5:0.95 低於 FP32 的一半＝精度崩壞，不能部署，加速倍數不列
+
+
+def collapsed_row(r: dict, ref_acc: dict) -> bool:
+    a = r.get("acc") or {}
+    return any(k in a and k in ref_acc and a[k]["map50_95"] < COLLAPSE_FRAC * ref_acc[k]["map50_95"]
+               for k in ("val", "test_db"))
+
+
+def notes_section(bad_rows, ort_versions, trt_int8_db) -> list[str]:
+    out = []
+    if bad_rows:
+        out += ["## ❌ 精度崩壞的格式（不可部署）", "",
+                "以下格式量化後 mAP@0.5:0.95 低於 FP32 的一半（這條規則是看到結果後才加的，用來標示，不用來挑結果），延遲再快也沒有意義，表中加速倍數改列「—」：", ""]
+        out += [f"- {t}（{'GPU' if dev == 'cuda' else 'CPU'}）：{fmt}" for t, dev, fmt in bad_rows]
+        out += ["", "結果檔沒有記錄偵測框數等診斷資訊，**崩壞原因未調查**；同表「偵測頭保留 FP32」的混合精度版本精度正常，"
+                "只能說明問題跟偵測頭被量化有關聯，不能當作已確認的原因。", ""]
+    vs = {v for v in ort_versions.values() if v}
+    if len(vs) > 1:
+        out += ["## 套件版本差異", "",
+                "同一次執行內，各模型 CPU 量測時的 onnxruntime 版本不同（"
+                + "、".join(f"{t}：{v}" for t, v in ort_versions.items()) + "），"
+                "所以不同模型之間的 ONNX Runtime 延遲不是在同一個 runtime 版本下量的，跨模型比較 ONNX 延遲時請保留這個差異。", ""]
+    if trt_int8_db:
+        out += ["## TensorRT INT8 在最難子集掉得比較多", ""]
+        out += [f"- {t}：val Δ {dv:+.4f}，DB Δ {dd:+.4f}" for t, dv, dd in trt_int8_db]
+        out += ["", "INT8 校正只用 train 前 300 張；在過亮／過暗的 DB 子集上掉分明顯大於 val，一個可能的解釋是校正資料沒有涵蓋極端曝光（未驗證）。"
+                "部署 INT8 前應該用涵蓋目標場域光照條件的校正集，並在最難的條件上驗證精度。", ""]
+    return out
+
+
 def cmd_render(args) -> None:
     files = sorted(Path(args.results).glob("*.json"))
     rep = Path(args.report)
@@ -381,8 +412,16 @@ def cmd_render(args) -> None:
         lines += ["**未測。** `results/edge/` 沒有結果檔。"]
         rep.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return
+    bad_rows, ort_versions, trt_int8_db = [], {}, []
     for f in files:
         d = json.loads(f.read_text(encoding="utf-8"))
+        if d["device"] == "cpu" and any(r.get("acc") for r in d["rows"]):
+            ort_versions[d["tag"]] = d["env"].get("onnxruntime")
+        _ref = next((r for r in d["rows"] if r["format"] == "PyTorch FP32"), None)
+        for r in d["rows"]:
+            if r["format"] == "TensorRT INT8" and _ref and "test_db" in (r.get("acc") or {}) and "test_db" in (_ref.get("acc") or {}):
+                trt_int8_db.append((d["tag"], r["acc"]["val"]["map50_95"] - _ref["acc"]["val"]["map50_95"],
+                                    r["acc"]["test_db"]["map50_95"] - _ref["acc"]["test_db"]["map50_95"]))
         e = d["env"]
         hw = f"{e.get('gpu')}" if d["device"] == "cuda" else f"{e.get('cpu')}（{e.get('cpu_count')} 核）"
         lines += [f"## {d['tag']} — {'GPU' if d['device'] == 'cuda' else 'CPU'}：{hw}", "",
@@ -410,13 +449,17 @@ def cmd_render(args) -> None:
                 return "—"
 
             size = f"{r['size_mb']:.2f}" if r.get("size_mb") is not None else "—"
+            if collapsed_row(r, ba):
+                sp = "—（精度崩壞）"
+                bad_rows.append((d["tag"], d["device"], r["format"]))
             lines.append(f"| {r['format']} | {r['threads'] or '—'} | {size} | {r['p50_ms']:.2f} | {r['p95_ms']:.2f} | "
                          f"{r['fps']} | {sp} | {cell('val')} | {dl('val')} | {cell('test_db')} | {dl('test_db')} | "
                          f"{cell('val', 'map50')} | {r.get('note', '')} |")
         lines.append("")
+    lines += notes_section(bad_rows, ort_versions, trt_int8_db)
     lines += ["---", "",
               "**怎麼讀**：「未測」代表該環境沒有那一欄的條件（例如本環境沒有 CCPD，所以只量延遲與大小；"
-              "精度由 Colab 上同一套程式量測）。T4 與雲端 CPU 都不是停車柱上實際的 SoC，"
+              "精度由 Kaggle/Colab 上同一套程式量測）。T4 與雲端 CPU 都不是停車柱上實際的 SoC，"
               "這張表比的是**不同 runtime／精度之間的相對成本與精度代價**，不是絕對值。",
               "", "所有數字由 `src/edge_bench.py` 直接量測寫入，未經人工調整。"]
     rep.write_text("\n".join(lines) + "\n", encoding="utf-8")
