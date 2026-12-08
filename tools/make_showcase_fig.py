@@ -53,7 +53,7 @@ def panel_gap(ax):
     ax.set_yticks(list(y), [t[0] for t in items])
     ax.set_xlim(0, 1.05)
     ax.legend(loc="upper left", bbox_to_anchor=(0, -0.08), ncol=2, fontsize=8.5, frameon=False)
-    ax.set_title("① mAP@0.5 都接近 0.995，換嚴格指標才看到落差", loc="left", fontsize=12, color=TEXT)
+    ax.set_title("① mAP@0.5 都在 0.95–0.995，換嚴格指標才看到落差", loc="left", fontsize=12, color=TEXT)
 
 
 def panel_aug(ax):
@@ -68,7 +68,7 @@ def panel_aug(ax):
     ax.bar([i - w / 2 - 0.01 for i in x], bv, width=w, color=GRAY, label="baseline")
     ax.bar([i + w / 2 + 0.01 for i in x], sv, width=w, color=ORANGE, label="物理增強 strong")
     for i, (bb, ss) in enumerate(zip(bv, sv)):
-        ax.text(i + w / 2 + 0.01, ss + 0.01, f"+{ss - bb:.3f}", ha="center", va="bottom",
+        ax.text(i + w / 2 + 0.01, ss + 0.01, f"{ss - bb:+.3f}", ha="center", va="bottom",
                 fontsize=9.5, color=TEXT)
     ax.set_xticks(list(x), [n for _, n in keys], fontsize=9.5)
     ax.set_ylabel("mAP@0.5:0.95", color=TEXT2)
@@ -76,7 +76,7 @@ def panel_aug(ax):
     ax.grid(axis="y", color="#eeeeee", linewidth=0.8)
     ax.grid(axis="x", visible=False)
     ax.legend(loc="upper left", fontsize=8.5, frameon=False, ncol=2)
-    ax.set_title("② 物理增強訓練：DB、Blur 與沒看過的雨／雜訊提升（FN、Weather 未改善）", loc="left", fontsize=12, color=TEXT)
+    ax.set_title("② 物理增強：DB、Blur、沒看過的雨／雜訊 L3 提升\n（FN、Weather 未改善；單一 seed）", loc="left", fontsize=12, color=TEXT)
 
 
 def panel_edge(ax):
@@ -94,7 +94,14 @@ def panel_edge(ax):
     ax.invert_yaxis()
     ax.set_xlim(0, base * 1.9)
     ax.set_xlabel("p50 延遲（ms，只計模型前向，越短越好）", color=TEXT2)
-    ax.set_title("③ T4 部署：TensorRT FP16 約 4 倍快、精度不變", loc="left", fontsize=12, color=TEXT)
+    drops = []
+    for f in ("edge/baseline_cuda_kaggle.json", "edge/physaug_strong_cuda_kaggle.json"):
+        rs = {r["format"]: r for r in load(f)["rows"]}
+        drops.append(rs["PyTorch FP32"]["acc"]["test_db"]["map50_95"] - rs["TensorRT INT8"]["acc"]["test_db"]["map50_95"])
+    ax.text(0.98, 0.02, f"但 TensorRT INT8 在最難的 DB 子集掉 {min(drops):.3f}–{max(drops):.3f}（兩個模型），見表④",
+            transform=ax.transAxes,
+            ha="right", va="bottom", fontsize=8.5, color=TEXT2)
+    ax.set_title("③ T4 部署：TensorRT FP16 約 4 倍快、精度幾乎不變（val 500 張）", loc="left", fontsize=12, color=TEXT)
 
 
 def panel_risk(ax):

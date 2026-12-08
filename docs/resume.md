@@ -7,24 +7,24 @@
 **邊緣車牌偵測：跨場域強健性與部署驗證**｜PyTorch · YOLO11 · ONNX Runtime · TensorRT · Kaggle/Colab T4 · GitHub Actions
 
 - 發現 mAP@0.5（0.995）已飽和、掩蓋場域落差；改用 mAP@0.5:0.95 在 8 個 CCPD 場域子集量化落差，過亮／過暗場域下降 37%（0.759 → 0.478）
-- 設計物理退化資料增強（光照、模糊、降解析度），在真實困難場域提升 mAP@0.5:0.95 +0.039（DB）／+0.036（Blur），對訓練未見過的雨、感測器雜訊分別 +0.072／+0.123；測試擾動改用第三方套件，避免增強與測試洩漏
-- 比較 PyTorch／ONNX Runtime／TensorRT 的 FP32／FP16／INT8 部署：TensorRT FP16 在 T4 加速 3.4–4.05× 且精度不變；同時量測量化後精度，抓出「速度最快但 mAP 歸零」的 ONNX INT8 設定
-- 建立不需標註的場域風險預檢（backbone 特徵 Fréchet 距離），與實際精度的 Spearman ρ 達 −0.88（真實子集），附 bootstrap 信賴區間與敏感度分析，並包成 CLI 與 Gradio demo
-- 建立可重現的雲端 GPU 管線：同一個 notebook 支援 Colab 與 Kaggle，以 Kaggle API 自動推送訓練；跨平台重跑評估結果逐位數一致；pytest 端到端測試 + GitHub Actions CI
+- 設計物理退化資料增強（光照、模糊、降解析度），在真實困難場域提升 mAP@0.5:0.95 +0.039（DB）／+0.036（Blur），對訓練未見過的最強雨、感測器雜訊分別 +0.072／+0.123（單一 seed）；測試擾動改用第三方套件，與訓練增強不共用參數
+- 比較 PyTorch／ONNX Runtime／TensorRT 的 FP32／FP16／INT8 部署：TensorRT FP16 在 T4 加速 3.4–4.05×、mAP@0.5:0.95 變化在 0.002 以內；同時量測量化後精度，抓出「CPU 上速度最快但 mAP 歸零」的 ONNX INT8 設定
+- 建立不需標註的場域風險預檢（backbone 特徵 Fréchet 距離），與實際精度的 Spearman ρ 在 8 個真實子集為 −0.88、全部 24 個條件為 −0.59，附 bootstrap 信賴區間與敏感度分析，用來抓明顯失效的場域，並包成 CLI 與 Gradio demo
+- 建立可重現的雲端 GPU 管線：同一個 notebook 支援 Colab 與 Kaggle，以 Kaggle API 自動推送訓練；換平台重跑表① baseline 評估，與原始結果在報告的每一位小數都一致；pytest 端到端測試 + GitHub Actions CI
 
 ## Resume bullets (English)
 
 **Edge License-Plate Detection: Cross-Domain Robustness & Deployment** | PyTorch · YOLO11 · ONNX Runtime · TensorRT · GitHub Actions
 
 - Showed that a saturated mAP@0.5 (0.995) hid a 37% domain gap; quantified robustness across 8 CCPD sub-domains with mAP@0.5:0.95 (0.759 → 0.478 on over/under-exposed plates)
-- Designed physics-based degradation augmentation; improved mAP@0.5:0.95 by +0.039 / +0.036 on two hard real domains (exposure, blur) and by +0.072 / +0.123 on unseen rain / sensor-noise corruptions, with a leakage-free third-party test protocol
-- Benchmarked PyTorch, ONNX Runtime and TensorRT at FP32/FP16/INT8: TensorRT FP16 gave a 3.4–4.05× speed-up on T4 with no accuracy loss; accuracy-aware benchmarking caught an INT8 export that was fastest but scored 0 mAP
-- Built a label-free site-risk check from backbone feature Fréchet distance (Spearman ρ = −0.88 vs. true mAP on real domains, with bootstrap CIs), shipped as a CLI and Gradio demo
-- Reproducible cloud-GPU pipeline (Colab + Kaggle API automation), bit-identical re-evaluation across platforms, end-to-end pytest and CI
+- Designed physics-based degradation augmentation; improved mAP@0.5:0.95 by +0.039 / +0.036 on two hard real domains (exposure, blur) and by +0.072 / +0.123 on the strongest unseen rain / sensor-noise corruptions (single seed), evaluated with a third-party test-time perturbation protocol that shares no parameters with training
+- Benchmarked PyTorch, ONNX Runtime and TensorRT at FP32/FP16/INT8: TensorRT FP16 gave a 3.4–4.05× speed-up on T4 with mAP@0.5:0.95 within 0.002 on 500-image val/hard subsets; accuracy-aware benchmarking caught an ONNX INT8 export that was the fastest CPU option but scored 0 mAP
+- Built a label-free site-risk check from backbone feature Fréchet distance (Spearman ρ = −0.88 vs. true mAP on 8 real sub-domains, −0.59 over all 24 conditions, with bootstrap CIs) to flag clearly failing sites, shipped as a CLI and Gradio demo
+- Reproducible cloud-GPU pipeline (Colab + Kaggle API automation), re-running the baseline evaluation on a second platform reproduced the original metrics to every reported digit, end-to-end pytest and CI
 
 ## 30 秒開場
 
-「這個專案從一個看起來已經做完的模型開始：車牌偵測 mAP@0.5 是 0.995。我發現這個指標已經飽和，換成嚴格的 mAP@0.5:0.95，過亮過暗的場域其實掉了 37%。接著我做了三件事：第一，用物理退化增強把最難的場域補回一部分，連訓練沒看過的雨和雜訊也變好；第二，比較了三種 runtime 的部署成本，TensorRT FP16 快約 4 倍、精度不變，也抓到一個速度最快但精度歸零的 INT8 設定；第三，做了一個不需要標註、就能先判斷新場域風險高不高的工具。每個數字都能追溯到結果檔，限制也都寫在報告裡。」
+「這個專案從一個看起來已經做完的模型開始：車牌偵測 mAP@0.5 是 0.995。我發現這個指標已經飽和，換成嚴格的 mAP@0.5:0.95，過亮過暗的場域其實掉了 37%。接著我做了三件事：第一，用物理退化增強，讓最難的 DB 場域補回約 14% 的落差、Blur 也提升，訓練沒看過的強雨和強雜訊也變好，不過只跑了一個 seed；第二，比較了三種 runtime 的部署成本，TensorRT FP16 快約 4 倍、精度幾乎不變，也抓到一個在 CPU 上最快、但精度歸零的 INT8 設定；第三，做了一個不需要標註、就能先找出明顯失效場域的工具。每個數字都能追溯到結果檔，限制也都寫在報告裡。」
 
 ## 面試官可能追問
 

@@ -17,10 +17,10 @@
 | | 發現 | 數字 |
 |---|---|---|
 | 🔍 | **飽和的指標會藏住問題**：mAP@0.5 各場域都在 0.949–0.995，改用 mAP@0.5:0.95 才看到過亮／過暗場域掉了 37% | 0.759 → **0.478** |
-| 🛠️ | **物理增強訓練有效**：自己實作的光照／模糊／解析度增強，讓過亮／過暗（DB）、模糊（Blur）兩個真實場域與兩種「訓練時沒看過」的退化都提升；FN、Weather 沒有改善，單一 seed | DB **+0.039**、Blur **+0.036**；雨 L3 **+0.072**、雜訊 L3 **+0.123** |
-| ⚡ | **TensorRT FP16 約 4 倍快、精度不變**：T4 上模型前向 8.05 → 1.99 ms | **3.40–4.05×**，val mAP 變化 ≤ 0.001 |
-| 🧪 | **只看速度會選錯格式**：ONNX 全模型 INT8 速度看起來最快，但實測 mAP 直接歸零；TensorRT INT8 在最難場域也多掉分 | INT8 mAP **0.000** |
-| 📡 | **不用標註預判場域風險**：用 backbone 特徵分佈與訓練集的距離排序新場域，和實際精度高度相關 | 真實子集 Spearman ρ = **−0.88** |
+| 🛠️ | **物理增強訓練有效**：自己實作的光照／模糊／解析度增強，讓過亮／過暗（DB）、模糊（Blur）兩個真實場域與兩種「訓練時沒看過」的退化在最強等級都提升；FN、Weather 沒有改善，DB 只補回約 14% 落差，單一 seed | DB **+0.039**、Blur **+0.036**；雨 L3 **+0.072**、雜訊 L3 **+0.123** |
+| ⚡ | **TensorRT FP16 約 4 倍快、精度幾乎不變**：T4 上模型前向 8.05 → 1.99 ms（engine 檔 51 MB） | **3.40–4.05×**，val／DB 各 500 張 mAP 變化 ≤ 0.002 |
+| 🧪 | **只看速度會選錯格式**：ONNX 全模型 INT8 是 CPU 上最快的格式，但實測 mAP 直接歸零；TensorRT INT8 在 val 幾乎不掉，DB 場域卻掉 0.033–0.083 | INT8 mAP **0.000** |
+| 📡 | **不用標註預判場域風險**：用 backbone 特徵分佈與訓練集的距離，抓得到明顯失效的場域；不主張能排序輕微退化 | Spearman ρ：真實子集（n=8）**−0.88**、全部 24 條件 −0.59 |
 
 ## 用到的技術
 
@@ -29,7 +29,7 @@
 | 模型訓練 | PyTorch、Ultralytics YOLO11n、config 驅動的訓練管線（每個實驗只覆寫一個欄位）、checkpoint 續跑 |
 | 資料 | CCPD2019（8 個官方場域子集）、manifest 逐檔重建切分、train／test 洩漏檢查 |
 | 強健性 | 第三方 `albumentations` 做測試擾動（5 種 × 3 強度）；numpy／OpenCV 自寫訓練增強與 CLAHE，兩者刻意分開避免洩漏 |
-| 邊緣部署 | ONNX 匯出、ONNX Runtime 靜態 INT8 量化（QDQ、混合精度）、TensorRT FP16／INT8 engine、延遲 p50／p95 量測 |
+| 邊緣部署 | ONNX 匯出、ONNX Runtime 靜態 INT8 量化（QDQ；另一版偵測頭保留 FP32 的部分量化）、TensorRT FP16／INT8 engine、延遲 p50／p95 量測 |
 | 無標註預檢 | backbone 特徵的 Fréchet 距離、信心分數統計、Spearman ρ ＋ bootstrap 信賴區間、敏感度分析；包成 CLI |
 | 雲端 GPU | Kaggle／Colab T4：用 Kaggle API 自動推送 kernel（程式碼以 git bundle 打包成 private dataset，kernel 裡不需要 GitHub token），一個 notebook 兩個平台共用 |
 | 工程品質 | `pytest`（含用合成資料把整本 notebook 跑完的端到端測試）、GitHub Actions CI、Gradio demo、所有報告由程式從 JSON 產生 |
@@ -38,7 +38,7 @@
 ## 這個專案在意的事
 
 - **數字可追溯**：每個數字都來自 `results/*.json`，報告由程式產生並附上 commit；沒跑的寫「未測」，不估算
-- **可重現**：seed 0；換到 Kaggle 重跑 baseline 評估，與原始結果逐位數一致
+- **可重現**：seed 0；換到 Kaggle 重跑表① baseline 評估，與原始結果在報告的每一位小數都一致
 - **誠實標出限制**：單一 seed、測試子集彼此有重疊、baseline 與新設定的訓練環境不同、事後才加的分析都有註明（見[限制](#限制)）
 
 ## 詳細數字與出處
