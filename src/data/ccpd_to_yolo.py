@@ -130,6 +130,61 @@ def build_split(
     }
 
 
+def split_source(split: str) -> str:
+    """split 名稱 -> 它應該從哪個 CCPD 子集目錄取圖。train/val/test_base 都來自 base。"""
+    if split in ("train", "val", "test_base"):
+        return "base"
+    if split.startswith("test_"):
+        return split[len("test_"):]
+    raise ValueError(f"未知的 split: {split}")
+
+
+def rebuild_from_manifest(root: Path, out_root: Path, manifest_path: Path) -> dict:
+    """依既有 manifest 的檔名清單「逐檔」重建資料集，而不是重新抽樣。
+
+    用途：換了執行平台（Kaggle -> Colab）或換了 CCPD 下載來源（Kaggle -> HF 鏡像），
+    仍保證 train/val/test 是**同一批檔名**，表①~⑤ 才能跟舊結果直接比較。
+    CCPD 的標註編碼在檔名裡，所以「manifest 裡每個檔名都找得到」同時也驗證了
+    下載來源的內容與原始 CCPD2019 一致。任何一個檔名找不到就直接失敗，不默默補抽。
+    """
+    old = json.loads(manifest_path.read_text(encoding="utf-8"))
+    subsets = find_subset_dirs(root)
+    print(f"找到 {len(subsets)} 個子集: {sorted(subsets)}")
+
+    stats: list[dict] = []
+    missing: dict[str, list[str]] = {}
+    for split, names in old["assigned"].items():
+        src_key = split_source(split)
+        if src_key not in subsets:
+            raise SystemExit(f"manifest 需要 ccpd_{src_key}/，但在 {root} 底下找不到")
+        src_dir = subsets[src_key]
+        paths = [src_dir / n for n in names]
+        miss = [p.name for p in paths if not p.exists()]
+        if miss:
+            missing[split] = miss
+            continue
+        stats.append(build_split(paths, split, out_root))
+        print(f"  {split}: {len(paths)}")
+
+    if missing:
+        detail = "; ".join(f"{k}: 缺 {len(v)} 張（例 {v[0]}）" for k, v in missing.items())
+        raise SystemExit(f"manifest 裡的檔名在下載的 CCPD 找不到，來源內容可能不同：{detail}")
+
+    manifest = dict(old)
+    manifest.update({
+        "data_root": str(root),
+        "out": str(out_root),
+        "stats": stats,
+        "rebuilt_from": str(manifest_path),
+    })
+    out_root.mkdir(parents=True, exist_ok=True)
+    (out_root / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    print(f"\n完成（依 manifest 逐檔重建）。manifest 寫入 {out_root / 'manifest.json'}")
+    return manifest
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="CCPD -> YOLO 轉換")
     ap.add_argument("--data-root", required=True, help="CCPD 解壓後的根目錄")
@@ -138,7 +193,14 @@ def main() -> None:
     ap.add_argument("--n-val", type=int, default=2000)
     ap.add_argument("--n-test", type=int, default=2000, help="每個測試子集的抽樣張數")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--from-manifest", default=None,
+                    help="依既有 manifest.json 的檔名清單逐檔重建（不重新抽樣），"
+                         "例：results/ccpd_manifest.json")
     args = ap.parse_args()
+
+    if args.from_manifest:
+        rebuild_from_manifest(Path(args.data_root), Path(args.out), Path(args.from_manifest))
+        return
 
     rng = random.Random(args.seed)
     root = Path(args.data_root)

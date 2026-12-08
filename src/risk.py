@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 
 from src.eval import LABELS, ORDER, discover_splits
-from src.utils import REPO_ROOT, env_info, pick_device
+from src.utils import CJK_FONTS, REPO_ROOT, env_info, pick_device
 
 PALETTE = {
     "point": "#4C6C8C",
@@ -147,7 +147,7 @@ def render_figure(rows: list[dict], corr: dict, exp: str, src_json: Path, env: d
     import matplotlib.pyplot as plt
 
     plt.rcParams["font.size"] = 12
-    plt.rcParams["font.sans-serif"] = ["Heiti TC", "Songti TC", "Arial Unicode MS", "DejaVu Sans"]
+    plt.rcParams["font.sans-serif"] = CJK_FONTS
     plt.rcParams["axes.unicode_minus"] = False
 
     ordered = [r for s in ORDER for r in rows if r["split"] == s]

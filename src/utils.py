@@ -127,3 +127,21 @@ def write_meta(out_dir: str | Path, cfg: dict[str, Any], extra: dict | None = No
     p = out_dir / "meta.json"
     p.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
     return p
+
+
+# --------------------------------------------------------------------------- #
+# Plot
+# --------------------------------------------------------------------------- #
+CJK_FONTS = ["Heiti TC", "Songti TC", "Arial Unicode MS",       # macOS
+             "Noto Sans CJK TC", "Noto Sans CJK JP",             # Linux / Colab（apt fonts-noto-cjk）
+             "DejaVu Sans"]
+
+
+def setup_plot_fonts() -> None:
+    """中文圖表字型。Colab/Linux 需先 apt install fonts-noto-cjk（notebook Cell 3 已處理），
+    否則中文會變成方框。"""
+    import matplotlib.pyplot as plt
+
+    plt.rcParams["font.size"] = 12
+    plt.rcParams["font.sans-serif"] = CJK_FONTS
+    plt.rcParams["axes.unicode_minus"] = False

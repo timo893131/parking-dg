@@ -10,6 +10,8 @@
 """
 from __future__ import annotations
 
+from src.utils import CJK_FONTS
+
 import argparse
 from pathlib import Path
 
@@ -34,7 +36,7 @@ def main() -> None:
     import matplotlib.pyplot as plt
     from PIL import Image
 
-    plt.rcParams["font.sans-serif"] = ["Heiti TC", "Songti TC", "Arial Unicode MS", "DejaVu Sans"]
+    plt.rcParams["font.sans-serif"] = CJK_FONTS
     plt.rcParams["axes.unicode_minus"] = False
 
     src = Path(args.src)

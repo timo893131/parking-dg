@@ -34,27 +34,38 @@ def check(ds_root: Path) -> tuple[str, bool]:
     lines.append("")
 
     # --- 2. 跨 split 洩漏（最關鍵） ---
+    # 硬性：train / val 與任何其他 split 必須零重疊（模型看過的圖不能出現在評估裡）。
+    # 軟性：test_* 彼此重疊不是洩漏——CCPD 官方子集（db/fn/blur/...）本來就不是互斥分類，
+    # 同一張圖可能同時被標成「模糊」與「過暗」。只標 ⚠️ 並列出數字，見 reports/audit_2026-08-25.md 第 1 項。
     lines += ["## 2. 跨 split 洩漏檢查", ""]
     assigned = {k: set(v) for k, v in manifest["assigned"].items()}
     names = sorted(assigned)
-    overlaps = []
+    hard, soft = [], []
     for i, a in enumerate(names):
         for b in names[i + 1:]:
             inter = assigned[a] & assigned[b]
-            if inter:
-                overlaps.append((a, b, len(inter)))
+            if not inter:
+                continue
+            is_hard = {a, b} & {"train", "val"} or "test_base" in (a, b)
+            (hard if is_hard else soft).append((a, b, len(inter)))
 
-    if overlaps:
+    if hard:
         ok = False
-        lines.append("| split A | split B | 重複數 |")
-        lines.append("|---|---|---:|")
-        for a, b, n in overlaps:
-            lines.append(f"| {a} | {b} | **{n}** |")
-        lines.append("")
-        lines.append("❌ **有洩漏。表① 在修好之前不具意義。**")
+        lines += ["| split A | split B | 重複數 |", "|---|---|---:|"]
+        lines += [f"| {a} | {b} | **{n}** |" for a, b, n in hard]
+        lines += ["", "❌ **train/val/test_base 與其他 split 有重疊，這是真正的洩漏，表① 在修好之前不具意義。**"]
     else:
-        lines.append("✅ 所有 split 兩兩互斥，重複檔名數為 0。")
+        lines.append("✅ train / val / test_base 與所有其他 split 兩兩互斥，重複檔名數為 0。")
     lines.append("")
+    if soft:
+        n_files = len(set().union(*[assigned[a] & assigned[b] for a, b, _ in soft]))
+        lines += ["⚠️ 以下 test_* 子集彼此有重疊（共 "
+                  f"{sum(n for *_, n in soft)} 筆配對實例、{n_files} 個不重複檔案）。"
+                  "這不是洩漏：CCPD 官方子集本來就非互斥。影響是各子集不是獨立樣本，"
+                  "子集之間的比較要打折扣。", "",
+                  "| split A | split B | 重複數 |", "|---|---|---:|"]
+        lines += [f"| {a} | {b} | {n} |" for a, b, n in soft]
+        lines.append("")
 
     # --- 3. 標註檔格式抽查 ---
     lines += ["## 3. 標註格式抽查（每個 split 抽 50 筆）", "",
