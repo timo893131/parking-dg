@@ -251,9 +251,12 @@ def describe_presets() -> list[str]:
         "",
         "**誠實說明仍有的重疊**：運動模糊這個「概念」兩邊都有，訓練核長範圍也跟表② L1/L2 的核大小部分重疊"
         "（實作不同：自寫旋轉線性核 vs albumentations MotionBlur）。所以表③ 在**表② 運動模糊與低光**上的改善"
-        "可能部分來自「訓練時看過類似退化」，不能當作泛化的證據；泛化要看**真實子集**與**霧/雨/雜訊**這三個未見過的維度。",
+        "可能部分來自「訓練時看過類似退化」，不能當作泛化的證據；泛化要看**真實子集**與**霧/雨/雜訊**這三個未見過的維度。"
+        "但即使是雨與雜訊，訓練增強裡的失焦模糊與降解析度屬於低通類操作，本身就可能讓模型對高頻雜訊更不敏感，"
+        "所以這兩個維度的改善也只能說是「沒有直接訓練過」，不能直接解讀成泛化到全新的退化。",
         "",
-        "所有設定（含 baseline）都同樣帶有 ultralytics 預設增強（mosaic、HSV、翻轉，以及安裝 albumentations 時"
-        "自動加入的 Blur/MedianBlur/ToGray/CLAHE 各 p=0.01），這部分各設定相同，不是變因。",
+        "所有設定都同樣帶有 ultralytics 預設增強（mosaic、HSV、翻轉）。安裝 albumentations 時 ultralytics 還會自動加入"
+        "Blur/MedianBlur/ToGray/CLAHE（各 p=0.01）：三個新設定的訓練環境有 albumentations；baseline 訓練時的 meta.json "
+        "沒有記錄 albumentations 版本，**無法證明 baseline 也有這組增強**（見「訓練環境差異」）。",
     ]
     return rows

@@ -1,0 +1,17 @@
+# GitHub Actions：只跑不需要 GPU 與 CCPD 的測試（合成資料 + 單元測試 + notebook 端到端）
+# torch 由 workflow 先從 CPU wheel index 安裝，這裡不列，避免拉到 CUDA 版
+ultralytics==8.4.127
+albumentations
+onnx
+onnxslim
+onnxruntime
+scipy
+pandas
+matplotlib
+pyyaml
+pillow
+pytest
+nbformat
+nbclient
+ipykernel
+gradio>=5

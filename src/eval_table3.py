@@ -202,8 +202,8 @@ def pert_label(s: str) -> str:
 
 
 def render_spec(data) -> list[str]:
-    out = ["| 設定 | physaug | preprocess | seed | epochs（設定/實際） | imgsz | batch | model | ultralytics | GPU | 訓練 commit |",
-           "|---|---|---|---:|---|---:|---:|---|---|---|---|"]
+    out = ["| 設定 | physaug | preprocess | seed | epochs（設定/實際） | imgsz | batch | model | 訓練 commit |",
+           "|---|---|---|---:|---|---:|---:|---|---|"]
     for e, d in data.items():
         m = d.get("train_meta") or {}
         c = m.get("config") or {}
@@ -213,8 +213,10 @@ def render_spec(data) -> list[str]:
         out.append(
             f"| {exp_label(e)} | {c.get('physaug', 'null（預設）')} | {c.get('preprocess', 'null（預設）')} | "
             f"{c.get('seed', '?')} | {c.get('epochs', '?')}/{m.get('epochs_completed', '?')} | {c.get('imgsz', '?')} | "
-            f"{c.get('batch', '?')} | {c.get('model', '?')} | {env.get('ultralytics', '?')} | {env.get('gpu', '?')} | "
-            f"`{env.get('git_hash', '?')}` |")
+            f"{c.get('batch', '?')} | {c.get('model', '?')} | `{env.get('git_hash', '?')}` |")
+    if any((d.get("train_meta") or {}).get("epochs_completed") is None for e, d in data.items() if e != "baseline_testclahe"):
+        out += ["", "實際 epochs「?」：該次訓練沒有留下 results.csv／epochs 紀錄（baseline 是 2026-08 在 Kaggle 訓練，"
+                "repo 只保留了 meta.json 與權重），無法從檔案證明跑滿。"]
     return out
 
 
@@ -236,6 +238,109 @@ def render_seed_check(data) -> list[str]:
             out.append(f"| {LABELS.get(s, s)} | {r0[s]['map50_95']:.4f} | {r1[s]['map50_95']:.4f} | {dd:+.4f} |")
         out += ["", f"真實子集上兩個 seed 的平均 |差| = {sum(diffs) / len(diffs):.4f}，最大 = {max(diffs):.4f}。"
                 f"表中小於這個量級的 Δ 不應解讀為設定造成的差異。", ""]
+    return out
+
+
+def real_counts(data, e, real) -> tuple[int, int]:
+    if e not in data or "baseline" not in data:
+        return 0, 0
+    b = {r["split"]: r["map50_95"] for r in data["baseline"]["rows"]}
+    m = {r["split"]: r["map50_95"] for r in data[e]["rows"]}
+    d = [m[s] - b[s] for s in real if s in m and s in b]
+    return sum(x >= THRESH for x in d), sum(x <= -THRESH for x in d)
+
+
+def render_selection(summary) -> list[str]:
+    """事先定的規則選出平均 Δ 最高的訓練設定；跟第二名差多少、有沒有超過門檻，照實寫。"""
+    best = summary.get("best_exp")
+    if not best:
+        return ["平均 Δ 最高的訓練設定：未測", ""]
+    ms = {e: m["mean_delta_map50_95_real_nonbase"] for e, m in summary["models"].items()
+          if e != "baseline_testclahe" and m["mean_delta_map50_95_real_nonbase"] is not None}
+    out = [f"依事先定的規則（只看 7 個非 Base 真實子集的平均 Δ，只在需要重訓的設定中挑），"
+           f"平均 Δ 最高的訓練設定：**{exp_label(best)}**（{ms[best]:+.4f}）。後續的失敗分析與表④ 用它。"]
+    others = sorted(((v, e) for e, v in ms.items() if e != best), reverse=True)
+    if others:
+        v2, e2 = others[0]
+        gap = ms[best] - v2
+        out.append(f"它跟第二名 {exp_label(e2)}（{v2:+.4f}）差 {gap:.4f}"
+                   + ("，**小於門檻 0.01**，加上只有一個 seed，兩者的排名不能當作證據；這裡的「最高」只是用來決定後續分析用哪顆模型。"
+                      if gap < THRESH else "。"))
+    neg = [exp_label(e) for e, v in ms.items() if v < 0]
+    if neg:
+        out.append("平均 Δ 為負（對真實子集整體沒有幫助）的設定：" + "、".join(neg) + "。")
+    return out + [""]
+
+
+def render_env_diff(data) -> list[str]:
+    """baseline 與新設定的訓練環境差異（從 runs/*/meta.json），加上 Base 子集上各設定的 Δ。"""
+    keys = ("python", "torch", "ultralytics", "albumentations", "opencv", "numpy", "gpu")
+    envs = {e: (d.get("train_meta") or {}).get("env") or {} for e, d in data.items() if e != "baseline_testclahe"}
+    if "baseline" not in envs:
+        return []
+    out = ["| 設定 | " + " | ".join(keys) + " |", "|---|" + "---|" * len(keys)]
+    for e, env in envs.items():
+        out.append(f"| {exp_label(e)} | " + " | ".join(str(env.get(k) or "未記錄") for k in keys) + " |")
+    diff = [k for k in keys if len({str(env.get(k)) for env in envs.values()}) > 1]
+    out.append("")
+    if diff:
+        out.append("不一致的項目：" + "、".join(diff) + "。沒有在新環境重訓 baseline 的對照組，所以無法把環境的影響跟設定的效果分開。")
+    b = {r["split"]: r["map50_95"] for r in data["baseline"]["rows"]}
+    base_d = []
+    for e in envs:
+        if e != "baseline":
+            m = {r["split"]: r["map50_95"] for r in data[e]["rows"]}
+            if "test_base" in m and "test_base" in b:
+                base_d.append(f"{exp_label(e)} {m['test_base'] - b['test_base']:+.4f}")
+    if base_d:
+        out.append("參考：在沒有任何退化的 Base 子集上，各設定的 Δ 為 " + "、".join(base_d)
+                   + "。若方向一致，可能是環境或訓練隨機性造成的整體偏移，解讀其他子集的小幅 Δ 時要一併考慮。")
+    return out + [""]
+
+
+def render_testtime_note(summary) -> list[str]:
+    """規則只在「訓練設定」中挑；若不重訓的測試端 CLAHE 在同一個指標上更高，照實寫出來。"""
+    ms = summary.get("models", {})
+    best, tt = summary.get("best_exp"), ms.get("baseline_testclahe")
+    if not (best and tt and ms.get(best)) or tt["mean_delta_map50_95_real_nonbase"] is None:
+        return []
+    b = ms[best]
+    if tt["mean_delta_map50_95_real_nonbase"] <= b["mean_delta_map50_95_real_nonbase"]:
+        return []
+    return [f"**注意**：規則只在需要重訓的設定中挑選。不重訓、只在測試端加 CLAHE 的 baseline，真實子集平均 Δ "
+            f"（{tt['mean_delta_map50_95_real_nonbase']:+.4f}）反而高於 {exp_label(best)}"
+            f"（{b['mean_delta_map50_95_real_nonbase']:+.4f}）；但它在 {tt['n_compared']} 格中有 {tt['n_down']} 格 ▼"
+            f"（{exp_label(best)} 只有 {b['n_down']} 格），主要掉在合成擾動。兩者都只有一個 seed。", ""]
+
+
+def render_cross_table2(data) -> list[str]:
+    """表③ 的擾動影像是在這次執行重新生成的；跟表② 的 baseline 數字比一次，差多少就寫多少。"""
+    t2 = REPO_ROOT / "results" / "baseline_degradation.json"
+    if "baseline" not in data or not t2.exists():
+        return []
+    d2 = json.loads(t2.read_text(encoding="utf-8"))
+    ref = {r["split"]: r for r in d2["rows"]}
+    if d2.get("l0_row"):
+        ref["pert_none_L0"] = d2["l0_row"]
+    diffs = []
+    for r in data["baseline"]["rows"]:
+        if r["split"] in ref:
+            for k in ("map50_95", "map50"):
+                diffs.append((abs(r[k] - ref[r["split"]][k]), k, r["split"], ref[r["split"]][k], r[k]))
+    if not diffs:
+        return []
+    e3, e2 = data["baseline"].get("env") or {}, d2.get("env") or {}
+    fmt = lambda e: "、".join(f"{k} {e.get(k) or '未記錄'}" for k in ("albumentations", "opencv", "numpy"))
+    out = ["", "## 合成擾動的 baseline 數字為什麼跟表② 不同", "",
+           f"表③ 的擾動影像是這次執行（commit `{e3.get('git_hash', '?')}`，{fmt(e3)}）用同一函式、同 seed 重新生成的；"
+           f"表② 是另一次執行（commit `{e2.get('git_hash', '?')}`，{fmt(e2)}）。同一顆 baseline 在兩次生成的影像上："]
+    for k, lab in (("map50_95", "mAP@0.5:0.95"), ("map50", "mAP@0.5")):
+        dk = [x for x in diffs if x[1] == k]
+        mx = max(dk)
+        out.append(f"- {lab}：最大差 {mx[0]:.4f}（{pert_label(mx[2])}：表② {mx[3]:.4f} → 表③ {mx[4]:.4f}），"
+                   f"中位數 {sorted(x[0] for x in dk)[len(dk) // 2]:.4f}")
+    out += ["", "**表③ 內部的比較仍然有效**：五個模型是在同一次執行、同一批重新生成的影像上評估的。"
+            "但**不要拿表③ 的數字去跟表② 的數字相減**；要講改善幅度，一律用表③ 自己的 baseline 欄。", ""]
     return out
 
 
@@ -305,7 +410,9 @@ def cmd_render(args) -> None:
     missing = [e for e in DISPLAY_ORDER if e not in data]
 
     lines += [
-        "每個設定與 baseline 相比**只改一個因素**（見下方「訓練規格」），其餘超參、資料切分、seed、epochs 都相同。",
+        "每個設定與 baseline 相比，**設定檔只改一個因素**（見下方「訓練規格」），其餘超參、資料切分、seed、epochs 都相同；"
+        "**但 baseline 是在不同時間、不同軟體環境訓練的，也沒有在新環境重訓 baseline 當對照**（見「訓練環境差異」），"
+        "所以 Δ 裡混有環境差異與訓練隨機性，不全是設定本身的效果。",
         f"格式：`數值 (Δ vs baseline 標記)`；▲ / ▼ = |Δ| ≥ {THRESH}（事先定的門檻），≈ = 差異小於門檻，不解讀。",
         "",
         "**主要評估是 CCPD 的真實子集**（每子集 2000 張，跟表①同一份）；合成擾動只是輔助。",
@@ -314,14 +421,17 @@ def cmd_render(args) -> None:
     if missing:
         lines += [f"未測的設定：{', '.join(exp_label(e) for e in missing)}（結果檔不存在）。", ""]
 
-    lines += ["## 摘要", "", "| 設定 | 7 個非 Base 真實子集平均 Δ mAP@0.5:0.95 | ▲ 數 | ▼ 數 | 比較格數 |",
-              "|---|---:|---:|---:|---:|"]
+    lines += ["## 摘要", "",
+              "| 設定 | 7 個非 Base 真實子集平均 Δ mAP@0.5:0.95 | 真實子集 ▲/▼（8 格） | 全部 ▲ 數 | 全部 ▼ 數 | 比較格數 |",
+              "|---|---:|---:|---:|---:|---:|"]
     for e, m in summary["models"].items():
         md = m["mean_delta_map50_95_real_nonbase"]
-        lines.append(f"| {exp_label(e)} | {md:+.4f} | {m['n_up']} | {m['n_down']} | {m['n_compared']} |"
-                     if md is not None else f"| {exp_label(e)} | 未測 | | | |")
-    lines += ["", f"依事先定的規則（只看真實子集平均 Δ），最佳訓練設定：**{exp_label(summary['best_exp'])}**"
-              if summary["best_exp"] else "最佳訓練設定：未測", ""]
+        ru, rd = real_counts(data, e, real)
+        lines.append(f"| {exp_label(e)} | {md:+.4f} | {ru}/{rd} | {m['n_up']} | {m['n_down']} | {m['n_compared']} |"
+                     if md is not None else f"| {exp_label(e)} | 未測 | | | | |")
+    lines += ["", "「全部」包含 16 個合成擾動格；看真實資料請看「真實子集 ▲/▼」。", ""]
+    lines += render_selection(summary)
+    lines += render_testtime_note(summary)
 
     lines += ["## 真實子集：mAP@0.5:0.95（主要指標）", ""] + _table(data, real, "map50_95", lambda s: LABELS.get(s, s))
     lines += ["", "## 真實子集：mAP@0.5（次要指標）", ""] + _table(data, real, "map50", lambda s: LABELS.get(s, s))
@@ -329,8 +439,10 @@ def cmd_render(args) -> None:
               "霧、雨、感測器雜訊三個維度**完全沒有出現在訓練增強裡**，是真正沒見過的退化。", ""]
     lines += _table(data, pert, "map50_95", pert_label)
     lines += ["", "## 合成擾動：mAP@0.5", ""] + _table(data, pert, "map50", pert_label)
+    lines += render_cross_table2(data)
     lines += ["", "## 重複性（第二個 seed）", ""] + render_seed_check(data)
-    lines += ["", "## 訓練規格（證明每個設定只改一個因素）", ""] + render_spec(data)
+    lines += ["", "## 訓練規格（設定檔層面只改一個因素）", ""] + render_spec(data)
+    lines += ["", "## 訓練環境差異", ""] + render_env_diff(data)
     lines += ["", "## 增強與測試擾動的差異（避免評估洩漏）", ""] + describe_presets()
     lines += ["", f"CLAHE 參數：clip_limit={CLAHE_PARAMS['clip_limit']}、tile_grid={CLAHE_PARAMS['tile_grid']}，"
               "作用在最終 640×640 網路輸入的 LAB L 通道；訓練與測試都套用。"

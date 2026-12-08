@@ -34,7 +34,8 @@ LINE_COLORS = {
 
 
 def render_table(rows: list[dict], exp: str, src_json: Path, env: dict, base_map50: float | None,
-                  n_images: int | None = None, l0_row: dict | None = None) -> str:
+                  n_images: int | None = None, l0_row: dict | None = None,
+                  prev: list[tuple[Path, dict]] | None = None) -> str:
     by_dim: dict[str, dict[str, dict]] = {d: {} for d in DIMENSIONS}
     for r in rows:
         by_dim[r["dim"]][r["level"]] = r
@@ -68,12 +69,48 @@ def render_table(rows: list[dict], exp: str, src_json: Path, env: dict, base_map
                        f"{cells[0]} | {cells[1]} | {cells[2]} | {rel} |")
         out.append("")
 
+    for prev_path, pd in prev or []:
+        out += render_rerun_diff(rows, env, prev_path, pd)
+
     out += ["---", "",
             f"**來源**：`{src_json.name}`　**commit**：`{env.get('git_hash', 'unknown')}`　"
             f"**ultralytics**：{env.get('ultralytics', 'n/a')}　**GPU**：{env.get('gpu', 'n/a')}", "",
             "數字來自 `src/eval.py` 的 `eval_split()`，與表①同一套評估邏輯。",
             "擾動只作用在測試時的 val 集圖片上，訓練權重完全未變動、未重訓。"]
     return "\n".join(out) + "\n"
+
+
+def render_rerun_diff(rows: list[dict], env: dict, prev_path: Path, pd: dict) -> list[str]:
+    """跟同一顆權重、同一批圖片的前一次執行比較（數字全部來自兩個結果檔）。"""
+    old = {(r["dim"], r["level"]): r for r in pd["rows"]}
+    pe = pd.get("env", {})
+    diffs = []
+    out = ["## 再現性：與前一次執行比較", "",
+           f"前一次：`{prev_path.relative_to(REPO_ROOT) if prev_path.is_relative_to(REPO_ROOT) else prev_path}`"
+           f"（commit `{pe.get('git_hash', '?')}`，python {pe.get('python', '?')}，torch {pe.get('torch', '?')}，"
+           f"albumentations {pe.get('albumentations', '未記錄')}）；"
+           f"本次：commit `{env.get('git_hash', '?')}`，python {env.get('python', '?')}，torch {env.get('torch', '?')}，"
+           f"albumentations {env.get('albumentations', '未記錄')}。同一顆權重、同一批 val 前 {pd.get('n_images', '?')} 張、seed 相同。", "",
+           "| 擾動 | 強度 | 前次 mAP@0.5:0.95 | 本次 | 差 | 前次 mAP@0.5 | 本次 | 差 |",
+           "|---|---|---:|---:|---:|---:|---:|---:|"]
+    for r in rows:
+        o = old.get((r["dim"], r["level"]))
+        if not o:
+            continue
+        d95, d50 = r["map50_95"] - o["map50_95"], r["map50"] - o["map50"]
+        diffs.append(abs(d95))
+        out.append(f"| {DIM_LABELS.get(r['dim'], r['dim'])} | {r['level']} | {o['map50_95']:.4f} | {r['map50_95']:.4f} | "
+                   f"{d95:+.4f} | {o['map50']:.4f} | {r['map50']:.4f} | {d50:+.4f} |")
+    if diffs:
+        out += ["", f"mAP@0.5:0.95 的差：中位數 {sorted(diffs)[len(diffs) // 2]:.4f}，最大 {max(diffs):.4f}。", "",
+                "**解讀**：表① 是確定性的評估，換平台後逐位數一致（`results/baseline_colabcheck_eval.json`）；"
+                "表② 的擾動由 albumentations 隨機產生，套件版本或底層函式庫不同時，同一個 seed 產生的擾動影像不完全相同。"
+                + ("兩次執行的結果檔都沒有記錄 albumentations 版本（新版程式起會記錄在 `env`），無法進一步歸因。"
+                   if not (pe.get("albumentations") and env.get("albumentations")) else
+                   f"albumentations 版本：前次 {pe.get('albumentations')}、本次 {env.get('albumentations')}。") +
+                "因此表② 的個別數字帶有上表量級的不確定性；尤其在曲線陡降處（例如低光 L3），小幅的擾動差異就會造成較大的分數變化。"
+                "只解讀明顯大於這個量級的差異。表③ 的擾動比較全部在同一個環境內重跑（含 baseline），不受此影響。", ""]
+    return out
 
 
 def render_figure(rows: list[dict], exp: str, src_json: Path, env: dict,
@@ -127,7 +164,10 @@ def regenerate_from_json(json_path: Path) -> None:
     rep_name = "smoke_table2.md" if exp.startswith("smoke") else "table2_degradation.md"
     rep = REPO_ROOT / "reports" / rep_name
     l0_row = d.get("l0_row")
-    rep.write_text(render_table(rows, exp, json_path, env, base_map50, n_images, l0_row), encoding="utf-8")
+    # results/archive/<exp>_degradation_*.json：同一顆權重的前一次執行，用來報告再現性
+    prev = [(p, json.loads(p.read_text(encoding="utf-8")))
+            for p in sorted((REPO_ROOT / "results" / "archive").glob(f"{exp}_degradation_*.json"))]
+    rep.write_text(render_table(rows, exp, json_path, env, base_map50, n_images, l0_row, prev), encoding="utf-8")
 
     fig_p = REPO_ROOT / "results" / "figs" / f"{exp}_table2_degradation.png"
     render_figure(rows, exp, json_path, env, base_map50, fig_p, l0_row)
