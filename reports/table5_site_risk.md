@@ -77,6 +77,6 @@
 
 ---
 
-**來源**：`site_risk.json`（指標）＋ `baseline_eval.json`、`baseline_degradation.json`（真實 mAP）　**commit**：`efc4267`　**ultralytics**：8.4.127
+**來源**：`site_risk.json`（指標）＋ `baseline_eval.json`、`baseline_degradation.json`（真實 mAP）　**指標計算的 commit**：`efc4267`（本報告的說明文字可能由之後的 commit 以 `--from-json` 重新產生，數字不變）　**ultralytics**：8.4.127
 
 指標由 `src/risk.py` 直接從 ultralytics 推論結果與 backbone 特徵計算，未讀取任何標註；未經人工調整。

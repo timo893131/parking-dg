@@ -371,7 +371,7 @@ def render_table(d: dict, src_json: Path) -> str:
             "- **要真的上線用**，需要拿實際場域（不同桿位、路段、時段）的少量標註資料重新驗證門檻。", "",
             "---", "",
             f"**來源**：`{src_json.name}`（指標）＋ `{Path(d['eval_json']).name}`、`{Path(d['deg_json']).name}`（真實 mAP）"
-            f"　**commit**：`{env.get('git_hash', 'unknown')}`　**ultralytics**：{env.get('ultralytics', 'n/a')}", "",
+            f"　**指標計算的 commit**：`{env.get('git_hash', 'unknown')}`（本報告的說明文字可能由之後的 commit 以 `--from-json` 重新產生，數字不變）　**ultralytics**：{env.get('ultralytics', 'n/a')}", "",
             "指標由 `src/risk.py` 直接從 ultralytics 推論結果與 backbone 特徵計算，未讀取任何標註；未經人工調整。"]
     return "\n".join(out) + "\n"
 
