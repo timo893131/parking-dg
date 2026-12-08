@@ -10,9 +10,12 @@
 |---|---|---|
 | **「0.995」藏住了場域落差** | 標準條件 mAP@0.5 = 0.995，看起來已經飽和；換成 mAP@0.5:0.95 後，從 Base 0.759 掉到 DB（過亮／過暗）**0.478（−37%）** | `results/baseline_eval.json`（commit `e675fa8`）→ [表①](reports/table1_domain_gap.md) |
 | **低光是最致命的退化** | 第三方擾動「低光 L3」下 mAP@0.5:0.95 從 L0 的 0.671 掉到 **0.126**（−81%）；霧 L3 仍有 0.638 | `results/baseline_degradation.json`（commit `17a9c87`，Colab T4）→ [表②](reports/table2_degradation.md) |
-| **INT8 讓 CPU 推論快 2.2 倍** | 4 核 Xeon CPU：PyTorch FP32 p50 32.4 ms → ONNX Runtime INT8 **14.5 ms（2.23×）**，模型 5.45 → 3.20 MB。量化後精度在 Colab 量測，見表④ | `results/edge/baseline_cpu_local.json`（commit `d4bc447`）→ [表④](reports/table4_edge.md) |
+| **物理增強補回最難的兩個子集** | 平均 Δ 最高的訓練設定（物理增強 strong）：DB 0.478 → **0.517（+0.039）**、Blur 0.571 → **0.608（+0.036）**；但 Weather −0.012，7 個非 Base 子集平均只有 +0.011，與第二名差距小於門檻、只有 1 個 seed | `results/table3/*.json`（commit `ae9c57e`，Kaggle T4）→ [表③](reports/table3_robustness.md) |
+| **不重訓的測試端 CLAHE 也有效，但有代價** | 同一顆 baseline 只在推論前加 CLAHE：真實子集平均 Δ **+0.016**、8 個子集沒有一個變差；但 16 個合成擾動格裡 13 格變差（雨 L3 −0.060） | 同上 |
+| **TensorRT FP16 在 T4 上快 4 倍、精度不掉** | PyTorch FP32 p50 8.05 ms → TensorRT FP16 **1.99 ms（4.05×）**，val mAP@0.5:0.95 0.690 → 0.691；TensorRT INT8 在 DB 子集掉 **−0.083**；ONNX Runtime 全模型 INT8（靜態 QDQ）**mAP 直接歸零，不可部署** | `results/edge/baseline_cuda_kaggle.json`、`baseline_cpu_kaggle.json` → [表④](reports/table4_edge.md) |
+| **無標註指標能抓到明顯失效的場域** | backbone 特徵分佈距離（feat_fd）與實際 mAP@0.5:0.95：24 個條件 ρ = **−0.586**（95% CI −0.83～−0.20），只看 8 個真實子集 −0.881；剔除 2 個崩壞條件後降到 −0.478，所以只主張「抓得到明顯失效」，不主張能排序輕微退化 | `results/site_risk.json`（commit `efc4267`）→ [表⑤](reports/table5_site_risk.md) |
 
-> 表③（強健性訓練）、表④ 的 TensorRT 與量化後精度、表⑤（風險預檢）的**程式、測試和 Colab 流程已經完成，數字要等 Colab 跑完才會有**。在那之前，報告裡一律寫「未測」，不放任何估計值。
+所有數字都來自 `results/` 下的 JSON，報告由程式產生；跑過的每張表都經過 exp-auditor 審查，審查指出的限制已寫進各報告。
 
 ## 問題
 
@@ -41,11 +44,11 @@
 |---|---|---|
 | [① 場域落差](reports/table1_domain_gap.md) | ✅ | mAP@0.5:0.95 掉最多的三個子集：DB −37.0%、FN −30.0%、Blur −24.8%；Weather 只掉 −1.4% |
 | [② 擾動退化](reports/table2_degradation.md) | ✅ | L0（同一批 300 張實測）0.671；L3 的 mAP@0.5:0.95：低光 0.126、雨 0.430、雜訊 0.509、霧 0.638、運動模糊 0.650。與前一次 Kaggle 執行相比，個別數字差異中位數 0.003、最大 0.025（低光 L3），報告裡有完整比較 |
-| [③ 強健性訓練](reports/table3_robustness.md) | ⏳ 程式完成，待 Colab | 判讀規則事先定好：\|Δ\| ≥ 0.01 才算改善或變差；最佳設定只用真實子集挑選 |
-| [④ 部署成本](reports/table4_edge.md) | 🟡 CPU 延遲已量；TensorRT 與精度待 Colab | 見上方亮點；偵測頭保留 FP32 的 INT8：21.1 ms（1.53×） |
-| [⑤ 風險預檢](reports/table5_site_risk.md) | ⏳ 程式完成，待 Colab | 只有通過驗證（方向正確且 CI 不含 0）的指標才會用來給等級，否則 CLI 不給等級 |
+| [③ 強健性訓練](reports/table3_robustness.md) | ✅ | 7 個非 Base 真實子集平均 Δ：strong +0.0107、CLAHE 訓練 +0.0062、v1 −0.0021；不重訓的測試端 CLAHE +0.0159。未見過的退化（表③ 自己的 baseline 欄）：雨 L3 0.420 → 0.492、雜訊 L3 0.514 → 0.638。baseline 與新設定的訓練軟體環境不同，報告有列出差異 |
+| [④ 部署成本](reports/table4_edge.md) | ✅ | T4：TensorRT FP16 4.05×、精度幾乎不變；CPU（Kaggle 4 核）：ONNX FP32 1.50×、偵測頭保留 FP32 的 INT8 1.32×（val Δ −0.007）；全模型 INT8 精度崩壞 |
+| [⑤ 風險預檢](reports/table5_site_risk.md) | ✅ | feat_fd 最可靠（見上方亮點）；conf_entropy 方向相反，原因是模型完全放棄偵測時熵反而變低。CLI 只採用通過驗證（方向正確且 CI 不含 0）的指標 |
 
-另外還有：[失敗案例分析](reports/failure_analysis.md)（漏檢／框不準／誤檢，待 Colab）、[實驗審查](reports/audit_2026-08-25.md)。
+另外還有：[失敗案例分析](reports/failure_analysis.md)（DB 子集 2000 張裡，baseline 有 803 張「找到但框不準」、只有 5 張漏檢；strong 降到 703 張）、[資料檢查](reports/data_sanity_kaggle.md)、[實驗審查](reports/audit_2026-08-25.md)。
 
 ## 圖
 
@@ -56,17 +59,20 @@
 | ![偵測結果](results/figs/baseline_detections_grid.png) | ![擾動下的偵測](results/figs/baseline_perturbation_grid.png) |
 | 8 個子集的真實偵測結果 | 霧／低光／運動模糊 L1–L3 下的偵測結果 |
 
-Colab 跑完後會再多出：`results/figs/table3_delta_heatmap.png`（各設定相對 baseline 的 Δ 熱圖）、`failure_<exp>.png`（失敗案例網格）、`site_risk_scatter.png`（表⑤ 散點圖）。
+| ![表③](results/figs/table3_delta_heatmap.png) | ![表⑤](results/figs/site_risk_scatter.png) |
+| 表③：各設定相對 baseline 的 Δ mAP@0.5:0.95 | 表⑤：無標註指標 vs 實際 mAP，標出崩壞條件 |
+| ![失敗案例 baseline](results/figs/failure_baseline.png) | ![失敗案例 strong](results/figs/failure_physaug_strong.png) |
+| 失敗案例：baseline | 失敗案例：物理增強 strong |
 
 ## 架構
 
 ```mermaid
 flowchart LR
-    subgraph Data["資料（Colab 本機磁碟）"]
+    subgraph Data["資料（Kaggle / Colab 本機磁碟）"]
         CCPD[(CCPD2019<br/>HF 鏡像 / Kaggle)] --> M[ccpd_to_yolo<br/>--from-manifest<br/>逐檔重建同一份切分]
         M --> S[sanity<br/>洩漏檢查]
     end
-    subgraph Train["訓練（T4，checkpoint 存 Drive）"]
+    subgraph Train["訓練（Kaggle T4，可續跑）"]
         S --> B[baseline<br/>YOLO11n 30ep]
         S --> A3["表③ 設定<br/>physaug / strong / clahe<br/>每個只改一個因素"]
     end
@@ -78,7 +84,7 @@ flowchart LR
     end
     subgraph Deploy["部署與預檢"]
         B --> E[表④ PyTorch / ONNX FP32·INT8<br/>TensorRT FP16·INT8]
-        A3 -->|最佳設定| E
+        A3 -->|平均 Δ 最高的設定| E
         T1 & T2 --> R[表⑤ 無標註指標<br/>vs 實際 mAP]
         R --> CLI[risk_check CLI<br/>Gradio demo]
     end
@@ -87,7 +93,22 @@ flowchart LR
 
 ## 如何重現
 
-### Colab（正式數字）
+### Kaggle（表③④ 的正式數字）
+`tools/kaggle_run.sh` 把已 push 的 commit 打成 git bundle 上傳成 private dataset，再推一個 T4 kernel 執行同一本 notebook（Kaggle 模式），不需要 GitHub token，也不用開瀏覽器：
+
+```bash
+tools/kaggle_run.sh code 0-6,8 exp_physaug,exp_physaug_strong
+```
+```bash
+tools/kaggle_run.sh push
+```
+```bash
+tools/kaggle_run.sh output
+```
+
+單一 kernel 最多 12 小時，所以分兩批；第二批用 `code` 的第三個參數把第一批的 `pdg_state.tgz` 帶進去接續。
+
+### Colab
 打開 [`notebooks/colab_runner.ipynb`](notebooks/colab_runner.ipynb)，選 T4，依序執行。notebook 開頭有一張表，列出每一格要多久、需要你提供什麼：GitHub token 用輸入框貼上，不會被儲存；資料預設從 HF 鏡像下載，免帳號。CCPD 下載到 Colab 本機磁碟，checkpoint 存 Google Drive，斷線後重跑會自動接續。最後一格會打包成一個 zip：
 
 ```bash
@@ -115,12 +136,12 @@ python -m src.risk_check path/to/new_site_images/
 
 ## 設計決策與取捨
 
-- **主要指標用 mAP@0.5:0.95，不用 mAP@0.5**：mAP@0.5 在 Base 已經是 0.995，各子集之間最多只差 4.5%，看不出場域落差；mAP@0.5:0.95 則差了 37%。DB 子集的 recall 還有 0.95，mAP@0.5:0.95 卻只剩 0.478，代表大部分車牌**有找到但框不準**。這個推論會由失敗案例分析（漏檢／框不準／誤檢）在 Colab 上實際驗證
+- **主要指標用 mAP@0.5:0.95，不用 mAP@0.5**：mAP@0.5 在 Base 已經是 0.995，各子集之間最多只差 4.5%，看不出場域落差；mAP@0.5:0.95 則差了 37%。DB 子集的 recall 還有 0.95，mAP@0.5:0.95 卻只剩 0.478，代表大部分車牌**有找到但框不準**。失敗案例分析證實了這點：DB 子集 2000 張裡 803 張「框不準」（最佳 IoU 0.1–0.75），只有 5 張漏檢
 - **測試擾動用第三方套件，訓練增強自己寫**：表②用 albumentations，表③的增強用 numpy/cv2 自己實作，而且刻意不碰霧、雨、雜訊，保留三個「沒看過」的維度。兩者的參數差異表直接由程式碼產生，寫在表③報告裡
-- **一次只改一個因素**：三個設定相對 `configs/base.yaml` 各只改一個欄位；ultralytics 版本也鎖在跟 baseline 相同的 8.4.127
-- **判讀規則事先定好**：門檻 0.01、最佳設定只用真實子集挑選、風險 CLI 只採用通過驗證的指標。這些都在看到結果之前就寫進程式
-- **換平台不重新抽樣**：Colab 依 `results/ccpd_manifest.json` 逐檔重建切分，少一張就失敗。這同時也驗證了鏡像資料跟原始 CCPD 一致
-- **INT8 有兩個版本**：全模型量化最快，但 YOLO 的輸出把框座標（0–640）和類別分數（0–1）放在同一個張量裡，偵測頭量化後可能失準；所以另外做一個偵測頭保留 FP32 的混合精度版本，用一點速度換精度
+- **設定檔一次只改一個因素**：三個設定相對 `configs/base.yaml` 各只改一個欄位；ultralytics 版本也鎖在跟 baseline 相同的 8.4.127。但 baseline 是幾個月前在另一個軟體環境訓練的（python／torch 版本不同），沒有在新環境重訓 baseline 當對照，表③ 報告列出了所有差異
+- **判讀規則事先定好**：門檻 0.01、後續分析用哪個設定只看真實子集平均 Δ、表⑤ 的崩壞條件定義、風險 CLI 只採用通過驗證的指標。這些都在看到結果之前就寫進程式；少數看到結果後才加的標示（例如表④ 的「精度崩壞」）報告裡有註明
+- **換平台不重新抽樣**：Colab 與 Kaggle 都依 `results/ccpd_manifest.json` 逐檔重建切分，少一張就失敗；兩個平台上重跑表①，跟原始評估逐位數一致
+- **INT8 有兩個版本**：全模型靜態量化實測 mAP 直接歸零（原因未調查）；偵測頭保留 FP32 的混合精度版本精度正常（val Δ −0.007），所以部署建議只考慮後者或 TensorRT
 - **CLAHE 在最終 640×640 輸入上做**：訓練、評估、推論三條路徑一致；部署時這個前處理的延遲也另外列出來
 - **notebook 由程式產生**：`tools/build_colab_notebook.py` 是唯一的來源，CI 會檢查兩者是否同步
 
@@ -129,10 +150,11 @@ python -m src.risk_check path/to/new_site_images/
 1. **資料是中國車牌（CCPD），不是台灣的汽機車牌**：尺寸、長寬比、字體都不同，遷移過去要重新蒐集資料並驗證
 2. **測試子集彼此有重疊**：CCPD 官方子集本來就不互斥，例如同一張圖可能同時屬於 Blur 和 DB，共有 382 個檔案出現在兩個以上的子集。train/val 跟所有測試子集則是零重疊。所以 8 個子集不是獨立樣本，子集之間的比較要打折扣（見 [audit](reports/audit_2026-08-25.md) 第 1 項）
 3. **表⑤ 的樣本少，而且彼此不獨立**：8 個真實子集加上 16 個擾動條件，而擾動條件都來自同一批 300 張圖。只能拿來排序，不能預測精確的 mAP；要真的上線，需要用實際場域的少量標註重新驗證
-4. **硬體不是停車柱實際用的 SoC**：延遲來自雲端 Xeon CPU 和 Colab T4，比較的是不同 runtime／精度之間的相對成本，不是絕對值
-5. **訓練規模與重複次數有限**：每個設定 30 epochs、預設只跑 1 個 seed（第二個 seed 是選用的）。差異接近門檻 0.01 的結果不應該解讀
-6. **跨平台環境不同**：baseline 在 Kaggle 訓練（torch 2.10），表③在 Colab 訓練。ultralytics 版本已經鎖定一致；也做了平台重現性檢查（同一顆權重在 Colab 重跑表①）
-7. **本環境沒有 CCPD**：CPU 上的 INT8 模型是用亂數影像校正的，只拿來量延遲；量化後的精度一律在 Colab 用 train 子集校正後量測
+4. **硬體不是停車柱實際用的 SoC**：延遲來自雲端 Xeon CPU 和 T4，比較的是不同 runtime／精度之間的相對成本，不是絕對值；每個延遲都是單次量測
+5. **只有 1 個 seed**：表③ 每個設定 30 epochs、只跑 1 個 seed。差異接近門檻 0.01 的結果不應該解讀，strong 跟第二名的差距（0.0045）也在門檻內
+6. **baseline 的訓練環境不同**：baseline 2026-08 在 Kaggle 訓練（python 3.12、torch 2.10），表③ 三個設定 2026-12 在 Kaggle 訓練（python 3.13、torch 2.11），硬體同為 T4、ultralytics 同為 8.4.127。沒有新環境的 baseline 對照；三個設定在 Base 子集上都是負的（−0.0036～−0.0049），可能是這個環境差異或隨機性
+7. **擾動影像在不同次執行重新生成**：表②、表③、表⑤ 的擾動影像是各自重新生成的（同函式、同 seed，但套件版本不同或未記錄），同一顆 baseline 的 mAP@0.5:0.95 最多差 0.025（mAP@0.5 最多差 0.050）。表③ 內部、表⑤ 內部的比較有效，跨表不要相減
+8. **表③ 的「未見過的退化」不完全是泛化證據**：訓練增強裡的模糊與降解析度屬於低通操作，可能本身就對雜訊有幫助；運動模糊與低光則在訓練時看過類似的退化
 
 ## Repo 結構
 

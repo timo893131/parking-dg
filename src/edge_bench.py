@@ -389,7 +389,7 @@ def notes_section(bad_rows, ort_versions, trt_int8_db) -> list[str]:
     vs = {v for v in ort_versions.values() if v}
     if len(vs) > 1:
         out += ["## 套件版本差異", "",
-                "同一次執行內，各模型 CPU 量測時的 onnxruntime 版本不同（"
+                "不同模型的 CPU 結果檔是在不同批次量的，onnxruntime 版本不同（"
                 + "、".join(f"{t}：{v}" for t, v in ort_versions.items()) + "），"
                 "所以不同模型之間的 ONNX Runtime 延遲不是在同一個 runtime 版本下量的，跨模型比較 ONNX 延遲時請保留這個差異。", ""]
     if trt_int8_db:
@@ -413,6 +413,13 @@ def cmd_render(args) -> None:
         rep.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return
     bad_rows, ort_versions, trt_int8_db = [], {}, []
+    known_bad = set()
+    for f in files:
+        d0 = json.loads(f.read_text(encoding="utf-8"))
+        r0 = next((r for r in d0["rows"] if r["format"] == "PyTorch FP32"), None)
+        for r in d0["rows"]:
+            if r0 and collapsed_row(r, r0.get("acc") or {}):
+                known_bad.add((d0["tag"], r["format"]))
     for f in files:
         d = json.loads(f.read_text(encoding="utf-8"))
         if d["device"] == "cpu" and any(r.get("acc") for r in d["rows"]):
@@ -449,14 +456,23 @@ def cmd_render(args) -> None:
                 return "—"
 
             size = f"{r['size_mb']:.2f}" if r.get("size_mb") is not None else "—"
+            note = r.get("note", "")
             if collapsed_row(r, ba):
                 sp = "—（精度崩壞）"
                 bad_rows.append((d["tag"], d["device"], r["format"]))
+            elif not a and (d["tag"], r["format"]) in known_bad:
+                sp = f"（{sp}，但精度崩壞）"
+                note = (note + "；" if note else "") + "本檔沒量精度；同一格式在有量精度的結果檔中 mAP 崩壞，不可部署"
             lines.append(f"| {r['format']} | {r['threads'] or '—'} | {size} | {r['p50_ms']:.2f} | {r['p95_ms']:.2f} | "
                          f"{r['fps']} | {sp} | {cell('val')} | {dl('val')} | {cell('test_db')} | {dl('test_db')} | "
-                         f"{cell('val', 'map50')} | {r.get('note', '')} |")
+                         f"{cell('val', 'map50')} | {note} |")
         lines.append("")
     lines += notes_section(bad_rows, ort_versions, trt_int8_db)
+    tags = sorted({json.loads(f.read_text(encoding="utf-8"))["tag"] for f in files})
+    lines += ["## 量測範圍與雜訊", "",
+              f"本表只量了這些模型：{'、'.join(tags)}（表③ 其他設定沒有量）。每個數字是單次執行（暖機 20、量 200 次）的結果；"
+              "同一架構、不同權重的兩個模型在同一格式下的延遲差異，可以拿來估計量測雜訊的大小。"
+              "INT8 與 FP16 在 T4 上的快慢差距若小於這個雜訊，就不能說哪一個比較快。", ""]
     lines += ["---", "",
               "**怎麼讀**：「未測」代表該環境沒有那一欄的條件（例如本環境沒有 CCPD，所以只量延遲與大小；"
               "精度由 Kaggle/Colab 上同一套程式量測）。T4 與雲端 CPU 都不是停車柱上實際的 SoC，"

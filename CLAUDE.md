@@ -29,7 +29,7 @@
 - 一次性視覺化小任務：`notebooks/kaggle_viz_kernel/`，`timchen8931/parking-dg-viz` kernel，**可直接從這個 session 用 `kaggle kernels push/status/output` 操作**，不需要你手動貼 cell。不用 git/secret，改掛載 `timchen8931/parking-dg-code` dataset（見該資料夾 README 的同步步驟）
 
 ## 目前狀態
-（每天更新這一節，2026-12-06 更新）
+（每天更新這一節，2026-12-08 更新）
 - [x] D0 環境與 smoke —— conda env `parking-dg`、GitHub private repo（timo893131/parking-dg）、8 個 agent + 3 個 command 就緒，`make smoke` 在 MPS 上 31.3s 綠燈
 - [x] D1 baseline 訓練 —— **完成**。Kaggle T4，YOLO11n，30 epochs，CCPD-Base 20000 train / 2000 val，耗時 6377s。`runs/baseline/weights/best.pt`（5.4MB）已 force-add 進 git（例外，見 `.gitignore` 旁的說明 commit），這樣 Kaggle session 重整後不用重訓也能繼續跑後續評估。獨立重新驗證過 `results/ccpd_manifest.json`：train/val 與 8 個 test_* 子集零重複，表①可信
 - [x] D2 表① —— `reports/table1_domain_gap.md` 已產出（Base mAP@0.5=0.995，各子集落差 -4.5%~+0.0%），另外做了真實偵測視覺化網格（`results/figs/baseline_detections_grid.png`，含第三方 OCR〔hyperlpr3〕標註車牌文字，非本專案訓練）
@@ -43,4 +43,8 @@
   - 表④：`src/edge_bench.py` —— 本環境 CPU 延遲已實測（`results/edge/baseline_cpu_local.json`）；TensorRT 與量化後 mAP **待 Colab**
   - 表⑤：`src/risk.py`（新增 feat_fd、24 個驗證條件、bootstrap CI）+ `src/risk_check.py` CLI —— **待 Colab**
   - 包裝：新 README、`app.py`（Gradio）、`.github/workflows/ci.yml`、`docs/interview-notes.md`、`make test`（含 notebook 端到端測試）
-- [ ] 下一步：在 Colab 依序跑 Cell 0–13 → 下載 zip 解壓 → 重跑 exp-auditor → 依實際數字更新 README 的摘要表
+- [x] **2026-12-08 表③④⑤ 實測完成**
+  - Colab 免費 T4 配額用完（連續約 19 小時 503），改用 Kaggle `tim8989` 帳號：新環境 `parking-dg-kaggle`，`tools/kaggle_run.sh`（程式碼走 private dataset `tim8989/parking-dg-code` 的 git bundle），三個設定在 Kaggle T4 從頭訓練（Colab 上中斷的 physaug 24/30 已捨棄）
+  - 表⑤ 在 Colab CPU 跑（commit efc4267）；表③④ 與失敗分析在 Kaggle（commit ae9c57e）。Kaggle 上重跑表① 與原始評估逐位數一致
+  - exp-auditor 已審查表⑤ 與表③④（無 ❌ 等級的資料問題；措辭、環境差異、INT8 崩壞等已依審查修正並寫進報告）
+- [ ] 待決定：strong 跑 seed=1、新環境重訓 baseline 對照（各約 2.5 小時 Kaggle GPU）；公開前要清理的檔案清單
