@@ -136,7 +136,7 @@ def spearman_with_ci(x, y, n_boot: int = N_BOOT, seed: int = 0) -> dict:
             "ci95": [round(float(lo), 4), round(float(hi), 4)], "n": int(len(x))}
 
 
-COLLAPSE_NO_DET = 0.10   # 事先定的規則：≥10% 圖片完全沒有偵測框＝「崩壞條件」，用於敏感度分析
+COLLAPSE_NO_DET = 0.10   # 審查後才加的敏感度分析規則（看過結果才定，不是事先定）：≥10% 圖片完全沒有偵測框＝「崩壞條件」，用於敏感度分析
 
 
 def fmt_p(p: float) -> str:
@@ -199,7 +199,7 @@ def split_label(s: str) -> str:
 
 
 def sensitivity_section(rows: list[dict]) -> list[str]:
-    """剔除「崩壞條件」（規則見 COLLAPSE_NO_DET，事先定、不看結果挑）後重算相關，檢查 ρ 是否只靠少數極端點撐起。"""
+    """剔除「崩壞條件」（規則見 COLLAPSE_NO_DET；這條規則是看過表⑤ 結果、依審查意見才加的）後重算相關，檢查 ρ 是否只靠少數極端點撐起。"""
     bad = collapsed(rows)
     if not bad:
         return []
@@ -207,7 +207,8 @@ def sensitivity_section(rows: list[dict]) -> list[str]:
     corr = compute_correlations(keep)
     gname = {"all": "全部（真實+擾動）", "real": "只有真實子集", "pert": "只有合成擾動"}
     out = ["## 敏感度：剔除崩壞條件後", "",
-           f"規則（事先定）：≥{COLLAPSE_NO_DET:.0%} 圖片完全沒有偵測框的條件視為「崩壞」。本表符合的有："
+           f"規則（**看過結果後、依審查意見才加的**，用來檢驗 ρ 是否靠少數極端點撐起，不是事先登記的分析）："
+           f"≥{COLLAPSE_NO_DET:.0%} 圖片完全沒有偵測框的條件視為「崩壞」。本表符合的有："
            + "、".join(f"{split_label(r['split'])}（{r['n_images_no_detection']}/{r['n_images']}）" for r in bad)
            + "。剔除後重算：", "",
            "| 驗證集合 | 代理指標 | n | ρ | 95% CI（bootstrap） |", "|---|---|---:|---:|---|"]
@@ -218,7 +219,8 @@ def sensitivity_section(rows: list[dict]) -> list[str]:
                 h0 = c["ci95"][0] <= 0 <= c["ci95"][1]
                 out.append(f"| {gname[g]} | {m} | {c['n']} | {c['rho']:+.3f} | [{c['ci95'][0]:+.2f}, {c['ci95'][1]:+.2f}]"
                            f"{'（含 0）' if h0 else ''} |")
-    out += ["", "崩壞條件都在擾動組，「只有真實子集」不受影響，不重列。上表若 CI 變成含 0，代表該指標的相關主要來自"
+    out += ["", "崩壞條件都在合成擾動組，「只有真實子集」不受影響，不重列；也就是說，「抓得到明顯失效」這件事只由這幾個合成條件支撐，"
+            "真實子集裡沒有崩壞的例子。上表若 CI 變成含 0，代表該指標的相關主要來自"
             "「明顯崩壞 vs 其他」的粗分；在 mAP 中段（輕微到中度退化）的排序能力沒有被證明。", ""]
     return out
 
