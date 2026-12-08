@@ -46,6 +46,7 @@ MD_HEADER = r"""# parking-dg · Colab 執行器
 | 9 | 表③ 評估：baseline + 各設定 × 8 真實子集 + 16 擾動，產報告 | 每個模型 10–15 分鐘 | 已評估的模型跳過 |
 | 10 | （選用）最佳設定再跑 seed=1，確認不是偶然 | 2–3 小時 + 15 分鐘 | 同 Cell 8 |
 | 11 | 失敗案例分析（baseline vs 最佳設定，DB/FN/Blur） | 5–10 分鐘 | 重跑 |
+| 12 | **表④ 部署成本**：baseline 與表③ 最佳模型 × (Colab CPU：PyTorch／ONNX FP32／ONNX INT8；T4：PyTorch／TensorRT FP16／INT8)，含量化後 mAP | 每個模型 25–40 分鐘（TensorRT 匯出與 INT8 校正最久） | 已完成的模型跳過 |
 | 99 | 打包 zip（存 Drive + 下載） | < 1 分鐘 | 重跑 |
 
 **斷線怎麼辦**：從 Cell 0 依序重跑即可。已完成的步驟會偵測到 Drive 上的結果而跳過；
@@ -371,6 +372,23 @@ sh(f"python -m src.failure_analysis {models} --ds '{DS}' {FAIL_LIMIT}")
 sync_to_drive()
 """
 
+CELL12_EDGE = r"""# Cell 12 — 表④ 邊緣部署成本（每個模型 25–40 分鐘）
+# 延遲：模型前向、batch=1、暖機 20 次後量 200 次（p50/p95）。精度：val 前 500 張 + DB 前 500 張，
+# INT8 校正用 train 前 300 張（不含任何評估影像）。本環境（Claude 的 CPU）另外量過 CPU 延遲，見 results/edge/*_local.json。
+if not LOCAL_TEST:
+    sh("pip install -q tensorrt")   # ultralytics 匯出 engine 需要；Colab 已有 CUDA
+EDGE_MODELS = {"baseline": WEIGHTS_BASELINE}
+if BEST:
+    EDGE_MODELS[BEST] = RUNS_DIR / BEST / "weights" / "best.pt"
+for tag, w in EDGE_MODELS.items():
+    if not done(f"results/edge/{tag}_cpu_colab.json"):
+        sh(f"python -m src.edge_bench run --tag {tag} --weights '{w}' --device cpu --ds '{DS}' --suffix _colab")
+    if not LOCAL_TEST and not done(f"results/edge/{tag}_cuda_colab.json"):
+        sh(f"python -m src.edge_bench run --tag {tag} --weights '{w}' --device cuda --ds '{DS}' --trt --suffix _colab")
+sh("python -m src.edge_bench render")
+sync_to_drive()
+"""
+
 CELL99_PACK = r"""# Cell 99 — 打包（< 1 分鐘）：results/ reports/ runs/*/weights/best.pt runs/*/meta.json
 stamp = time.strftime("%Y%m%d_%H%M")
 ZIP = DRIVE_ROOT / "zips" / f"parking_dg_results_{stamp}.zip"
@@ -393,7 +411,7 @@ def build() -> nbf.NotebookNode:
     cells = [nbf.v4.new_markdown_cell(MD_HEADER)]
     for src in (CELL0_CONFIG, CELL1_GPU_DRIVE, CELL2_CLONE, CELL3_PIP, CELL4_DATA, CELL5_DS,
                 CELL6_TABLE1_CHECK, CELL7_TABLE2, CELL8_TRAIN, CELL9_EVAL3, CELL10_SEED, CELL11_FAIL,
-                CELL99_PACK):
+                CELL12_EDGE, CELL99_PACK):
         cells.append(nbf.v4.new_code_cell(src.strip("\n")))
     nb.cells = cells
     return nb

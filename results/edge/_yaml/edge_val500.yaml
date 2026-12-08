@@ -1,0 +1,5 @@
+names:
+  0: plate
+path: /home/user/parking-dg/workspace/ds_synth
+train: images/edge_val500
+val: images/edge_val500

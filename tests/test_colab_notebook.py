@@ -60,5 +60,7 @@ def test_notebook_runs_end_to_end(tmp_path):
     for n in ("results/table3/baseline.json", "results/table3/baseline_testclahe.json",
               "results/table3/smoke_physaug.json", "results/table3/summary.json",
               "reports/table3_robustness.md", "reports/failure_analysis.md",
-              "runs/smoke_physaug/weights/best.pt", "runs/smoke_physaug/meta.json"):
+              "runs/smoke_physaug/weights/best.pt", "runs/smoke_physaug/meta.json",
+              "results/edge/baseline_cpu_colab.json", "results/edge/smoke_physaug_cpu_colab.json",
+              "reports/table4_edge.md"):
         assert n in names, n
