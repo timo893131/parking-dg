@@ -1,0 +1,257 @@
+{
+  "exp": "physaug_strong",
+  "weights": "/kaggle/working/pdg_state/runs/physaug_strong/weights/best.pt",
+  "preprocess": null,
+  "n_pert_images": 300,
+  "train_meta": {
+    "config": {
+      "seed": 0,
+      "model": "yolo11n.pt",
+      "imgsz": 640,
+      "epochs": 30,
+      "batch": 16,
+      "workers": 4,
+      "patience": 100,
+      "device": "auto",
+      "ds_root": "/kaggle/temp/ds",
+      "train_split": "train",
+      "val_split": "val",
+      "smoke": {
+        "epochs": 2,
+        "imgsz": 640,
+        "batch": 8,
+        "workers": 2,
+        "ds_root": "workspace/ds_synth"
+      },
+      "physaug": "strong",
+      "preprocess": null,
+      "name": "physaug_strong"
+    },
+    "env": {
+      "python": "3.13.16",
+      "platform": "linux",
+      "git_hash": "ae9c57e",
+      "torch": "2.11.0+cu130",
+      "cuda_available": true,
+      "gpu": "Tesla T4",
+      "mps_available": false,
+      "ultralytics": "8.4.127",
+      "albumentations": "2.0.8",
+      "opencv": "4.14.0",
+      "numpy": "2.1.3"
+    },
+    "device": "0",
+    "elapsed_sec": 8649.9,
+    "smoke": false,
+    "resumed": false,
+    "completed": true,
+    "epochs_completed": 30
+  },
+  "env": {
+    "python": "3.13.16",
+    "platform": "linux",
+    "git_hash": "ae9c57e",
+    "torch": "2.11.0+cu130",
+    "cuda_available": true,
+    "gpu": "Tesla T4",
+    "mps_available": false,
+    "ultralytics": "8.4.127",
+    "albumentations": "2.0.8",
+    "opencv": "4.14.0",
+    "numpy": "2.1.3"
+  },
+  "rows": [
+    {
+      "split": "test_base",
+      "map50": 0.995,
+      "map50_95": 0.75499,
+      "precision": 0.99993,
+      "recall": 1.0,
+      "kind": "real"
+    },
+    {
+      "split": "test_db",
+      "map50": 0.96766,
+      "map50_95": 0.51689,
+      "precision": 0.9726,
+      "recall": 0.9725,
+      "kind": "real"
+    },
+    {
+      "split": "test_fn",
+      "map50": 0.97458,
+      "map50_95": 0.53763,
+      "precision": 0.97354,
+      "recall": 0.9785,
+      "kind": "real"
+    },
+    {
+      "split": "test_rotate",
+      "map50": 0.99395,
+      "map50_95": 0.65954,
+      "precision": 0.99399,
+      "recall": 0.9935,
+      "kind": "real"
+    },
+    {
+      "split": "test_tilt",
+      "map50": 0.99466,
+      "map50_95": 0.58261,
+      "precision": 0.99599,
+      "recall": 0.99373,
+      "kind": "real"
+    },
+    {
+      "split": "test_weather",
+      "map50": 0.995,
+      "map50_95": 0.73624,
+      "precision": 0.99997,
+      "recall": 1.0,
+      "kind": "real"
+    },
+    {
+      "split": "test_blur",
+      "map50": 0.99152,
+      "map50_95": 0.60771,
+      "precision": 0.98902,
+      "recall": 0.99084,
+      "kind": "real"
+    },
+    {
+      "split": "test_challenge",
+      "map50": 0.99174,
+      "map50_95": 0.6411,
+      "precision": 0.9935,
+      "recall": 0.99288,
+      "kind": "real"
+    },
+    {
+      "split": "pert_none_L0",
+      "map50": 0.995,
+      "map50_95": 0.67416,
+      "precision": 0.99974,
+      "recall": 1.0,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_fog_L1",
+      "map50": 0.995,
+      "map50_95": 0.67492,
+      "precision": 0.99973,
+      "recall": 1.0,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_fog_L2",
+      "map50": 0.995,
+      "map50_95": 0.6722,
+      "precision": 0.99984,
+      "recall": 0.99333,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_fog_L3",
+      "map50": 0.98497,
+      "map50_95": 0.65619,
+      "precision": 0.99661,
+      "recall": 0.98026,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_rain_L1",
+      "map50": 0.9948,
+      "map50_95": 0.65656,
+      "precision": 0.99544,
+      "recall": 0.98333,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_rain_L2",
+      "map50": 0.99493,
+      "map50_95": 0.66488,
+      "precision": 0.99664,
+      "recall": 0.98943,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_rain_L3",
+      "map50": 0.8005,
+      "map50_95": 0.49182,
+      "precision": 0.92981,
+      "recall": 0.75,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_lowlight_L1",
+      "map50": 0.995,
+      "map50_95": 0.65459,
+      "precision": 0.9997,
+      "recall": 1.0,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_lowlight_L2",
+      "map50": 0.96248,
+      "map50_95": 0.60373,
+      "precision": 0.99551,
+      "recall": 0.94,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_lowlight_L3",
+      "map50": 0.57742,
+      "map50_95": 0.3178,
+      "precision": 0.93942,
+      "recall": 0.52333,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_motion_blur_L1",
+      "map50": 0.995,
+      "map50_95": 0.66986,
+      "precision": 0.99972,
+      "recall": 1.0,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_motion_blur_L2",
+      "map50": 0.995,
+      "map50_95": 0.6656,
+      "precision": 0.99974,
+      "recall": 1.0,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_motion_blur_L3",
+      "map50": 0.995,
+      "map50_95": 0.64975,
+      "precision": 0.99974,
+      "recall": 1.0,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_sensor_noise_L1",
+      "map50": 0.995,
+      "map50_95": 0.67853,
+      "precision": 0.99975,
+      "recall": 1.0,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_sensor_noise_L2",
+      "map50": 0.995,
+      "map50_95": 0.6775,
+      "precision": 1.0,
+      "recall": 0.99969,
+      "kind": "pert"
+    },
+    {
+      "split": "pert_sensor_noise_L3",
+      "map50": 0.9845,
+      "map50_95": 0.63771,
+      "precision": 0.98672,
+      "recall": 0.97,
+      "kind": "pert"
+    }
+  ]
+}

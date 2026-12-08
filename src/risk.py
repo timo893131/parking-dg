@@ -136,6 +136,17 @@ def spearman_with_ci(x, y, n_boot: int = N_BOOT, seed: int = 0) -> dict:
             "ci95": [round(float(lo), 4), round(float(hi), 4)], "n": int(len(x))}
 
 
+COLLAPSE_NO_DET = 0.10   # 審查後才加的敏感度分析規則（看過結果才定，不是事先定）：≥10% 圖片完全沒有偵測框＝「崩壞條件」，用於敏感度分析
+
+
+def fmt_p(p: float) -> str:
+    return "<0.0001" if p < 0.0001 else f"{p:.4f}"
+
+
+def collapsed(rows: list[dict]) -> list[dict]:
+    return [r for r in rows if r["n_images"] and r["n_images_no_detection"] / r["n_images"] >= COLLAPSE_NO_DET]
+
+
 def strength(rho: float) -> str:
     a = abs(rho)
     return "強" if a >= 0.7 else "中" if a >= 0.4 else "弱"
@@ -187,6 +198,134 @@ def split_label(s: str) -> str:
     return f"擾動：{DIM_LABELS.get(dim, dim)} {lv}"
 
 
+def sensitivity_section(rows: list[dict]) -> list[str]:
+    """剔除「崩壞條件」（規則見 COLLAPSE_NO_DET；這條規則是看過表⑤ 結果、依審查意見才加的）後重算相關，檢查 ρ 是否只靠少數極端點撐起。"""
+    bad = collapsed(rows)
+    if not bad:
+        return []
+    keep = [r for r in rows if r not in bad and r.get("map50_95") is not None]
+    corr = compute_correlations(keep)
+    gname = {"all": "全部（真實+擾動）", "real": "只有真實子集", "pert": "只有合成擾動"}
+    out = ["## 敏感度：剔除崩壞條件後", "",
+           f"規則（**看過結果後、依審查意見才加的**，用來檢驗 ρ 是否靠少數極端點撐起，不是事先登記的分析）："
+           f"≥{COLLAPSE_NO_DET:.0%} 圖片完全沒有偵測框的條件視為「崩壞」。本表符合的有："
+           + "、".join(f"{split_label(r['split'])}（{r['n_images_no_detection']}/{r['n_images']}）" for r in bad)
+           + "。剔除後重算：", "",
+           "| 驗證集合 | 代理指標 | n | ρ | 95% CI（bootstrap） |", "|---|---|---:|---:|---|"]
+    for g in ("all", "pert"):
+        for m in METRICS:
+            c = corr.get(g, {}).get("map50_95", {}).get(m)
+            if c:
+                h0 = c["ci95"][0] <= 0 <= c["ci95"][1]
+                out.append(f"| {gname[g]} | {m} | {c['n']} | {c['rho']:+.3f} | [{c['ci95'][0]:+.2f}, {c['ci95'][1]:+.2f}]"
+                           f"{'（含 0）' if h0 else ''} |")
+    out += ["", "崩壞條件都在合成擾動組，「只有真實子集」不受影響，不重列；也就是說，「抓得到明顯失效」這件事只由這幾個合成條件支撐，"
+            "真實子集裡沒有崩壞的例子。上表若 CI 變成含 0，代表該指標的相關主要來自"
+            "「明顯崩壞 vs 其他」的粗分；在 mAP 中段（輕微到中度退化）的排序能力沒有被證明。", ""]
+    return out
+
+
+def entropy_evidence(rows: list[dict], corr: dict) -> str:
+    bad = collapsed(rows)
+    if not bad:
+        return ""
+    keep = [r for r in rows if r not in bad and r.get("map50_95") is not None]
+    c = compute_correlations(keep).get("all", {}).get("map50_95", {}).get("conf_entropy")
+    c0 = corr.get("all", {}).get("map50_95", {}).get("conf_entropy")
+    r_real = corr.get("real", {}).get("map50_95", {}).get("conf_entropy")
+    if not (c and c0):
+        return ""
+    return (f"證據：剔除崩壞條件後，全部集合的 ρ 從 {c0['rho']:+.3f} 變成 {c['rho']:+.3f}"
+            + (f"；只看真實子集（沒有崩壞條件）時 ρ={r_real['rho']:+.3f}，方向符合預期。" if r_real else "。"))
+
+
+def rerun_gap_text(deg_p: Path, rows: list[dict]) -> str:
+    """表② 兩次執行（archive 裡的舊版 vs 現在的）在擾動條件上的最大差，分別對兩個 mAP 指標。"""
+    import json as _json
+    arch = sorted(deg_p.parent.glob(f"archive/{deg_p.stem}_*.json"))
+    if not arch:
+        return ""
+    new = {r["split"]: r for r in _json.loads(deg_p.read_text(encoding="utf-8"))["rows"]}
+    old = {r["split"]: r for r in _json.loads(arch[-1].read_text(encoding="utf-8"))["rows"]}
+    parts, worst = [], set()
+    for k, lab in (("map50_95", "mAP@0.5:0.95"), ("map50", "mAP@0.5")):
+        diffs = [(abs(new[s][k] - old[s][k]), s) for s in new if s in old and new[s].get(k) is not None and old[s].get(k) is not None]
+        if diffs:
+            dmax, smax = max(diffs)
+            parts.append(f"{lab} 最大差 {dmax:.4f}（{split_label(smax)}）")
+            worst.add(smax)
+    if not parts:
+        return ""
+    return (f"表② 兩次執行（`{arch[-1].name}` vs `{deg_p.name}`）在擾動條件上：" + "、".join(parts)
+            + "。這是兩次生成的影像可能不同時的誤差量級。"
+            + ("差最大的條件也是敏感度一節剔除的崩壞條件，也就是對 ρ 影響最大的點。"
+               if worst & {r["split"] for r in collapsed(rows)} else ""))
+
+
+def data_notes(d: dict) -> list[str]:
+    """「怎麼解讀」裡跟資料有關的說明，全部由 rows 算出來，不寫死任何條件名稱（避免文字跟數字對不上）。"""
+    rows, corr = d["rows"], d["corr"]
+    notes = []
+    # (1) conf_entropy 方向相反：模型對大部分圖片完全不出框時，最高信心≈0，二元熵也≈0，熵反而跟著 mAP 一起掉
+    rev = [g for g in ("all", "real", "pert")
+           if (c := corr.get(g, {}).get("map50_95", {}).get("conf_entropy")) and np.sign(c["rho"]) != METRICS["conf_entropy"]["expect"]]
+    if rev:
+        give_up = [r for r in rows if r["n_images"] and r["n_images_no_detection"] / r["n_images"] >= 0.1]
+        ex = "、".join(f"{split_label(r['split'])}（{r['n_images_no_detection']}/{r['n_images']} 張無偵測，熵 {r['conf_entropy']:.3f}）"
+                      for r in give_up)
+        notes.append("- **conf_entropy 方向相反的機制**：熵是對「每張圖的最高信心」算二元熵，最高信心接近 0（模型直接放棄、"
+                     "不出框）時熵也接近 0，看起來反而「很確定」。" + (f"本表中 {ex} 就是這種情況，把熵拉低、也把 mAP 拉低，"
+                     "所以在含這些條件的集合裡 ρ 變正。" if ex else "") + entropy_evidence(rows, corr) + "因此 conf_entropy 不能單獨使用。")
+    # (2) 特徵距離大、mAP 卻幾乎沒掉（相對同批圖片的 L0）
+    l0 = next((r for r in rows if r["split"] == "pert_none_L0" and r.get("map50_95") is not None), None)
+    if l0:
+        big = [r for r in rows if r["kind"] == "pert" and r.get("feat_fd") is not None and r.get("map50_95") is not None
+               and r["feat_fd"] >= 1.0 and r["map50_95"] >= l0["map50_95"] - 0.01]
+        if big:
+            notes.append("- **特徵距離大不等於會掉分**：" + "、".join(
+                f"{split_label(r['split'])}（feat_fd {r['feat_fd']:.2f}，mAP@0.5:0.95 {r['map50_95']:.4f}）" for r in big)
+                + f" 跟同一批圖片的 L0（feat_fd {l0['feat_fd']:.2f}，mAP@0.5:0.95 {l0['map50_95']:.4f}）比，影像分佈明顯偏移，"
+                "但模型幾乎不受影響。feat_fd 量的是「多不像訓練資料」，不是「模型會不會錯」。")
+    # (3) 信心指標看不到框不準
+    fa = REPO_ROOT / "reports" / "failure_analysis.md"
+    notes.append("- **信心指標看不到「很有把握地框歪」**：mAP@0.5 在多數條件接近飽和，mAP@0.5:0.95 的落差主要來自框的位置精度，"
+                 "而框不準不一定伴隨低信心" + ("（失敗案例見 `reports/failure_analysis.md`）。" if fa.exists()
+                                             else "（失敗案例分析待表③ 訓練完成後產出）。"))
+    notes.append("- **真實子集只有 8 個點**：子集間 mAP 差距不大，排序容易被雜訊翻轉，CI 很寬。")
+    # feat_fd 的尺度受張數影響（Fréchet 距離在小樣本下向上偏差）
+    nset = sorted({r["n_images"] for r in rows})
+    if len(nset) > 1:
+        base = next((r for r in rows if r["split"] == "test_base"), None)
+        l0 = next((r for r in rows if r["split"] == "pert_none_L0"), None)
+        ex = (f"例如 Base（{base['n_images']} 張）feat_fd {base['feat_fd']:.3f}，同分佈的 L0（{l0['n_images']} 張）"
+              f"是 {l0['feat_fd']:.3f}，兩組的數值不能直接比。" if base and l0 and base.get("feat_fd") is not None
+              and l0.get("feat_fd") is not None else "")
+        notes.append(f"- **feat_fd 受張數影響**：真實子集與擾動條件的張數不同（{'／'.join(map(str, nset))} 張），"
+                     f"Fréchet 距離的估計會隨張數改變。{ex}「全部」那組把兩種張數混在一起算 ρ。"
+                     "`src.risk_check` 用在只有幾十張的資料夾時，feat_fd 也可能因樣本少而偏高。")
+    notes.append(f"- **參考分佈**：train 依檔名排序的前 {d.get('n_ref', N_REF)} 張（可重現、但不是隨機抽樣；"
+                 "CCPD 檔名開頭是區域編碼，可能偏向部分區域）。與 24 個驗證條件零重疊（train/val/test 互斥，見 data_sanity_colab）。")
+    # (4) 擾動影像的再現性：表⑤ 的擾動影像是重新生成的，真實 mAP 來自另一次執行
+    deg_p = Path(d["deg_json"]) if Path(d["deg_json"]).is_absolute() else REPO_ROOT / d["deg_json"]
+    if deg_p.exists():
+        import json as _json
+        de = _json.loads(deg_p.read_text(encoding="utf-8")).get("env", {})
+        keys = ("albumentations", "opencv", "numpy")
+        cur = {k: d["env"].get(k) for k in keys}
+        old = {k: de.get(k) for k in keys}
+        if old != cur or de.get("git_hash") != d["env"].get("git_hash"):
+            fmt = lambda e: "、".join(f"{k} {v or '未記錄'}" for k, v in e.items())
+            notes.append(f"- **擾動影像的再現性**：本表的擾動影像是在這次執行中用同一函式、同 seed 重新生成的（{fmt(cur)}），"
+                         f"而擾動條件的真實 mAP 取自 `{deg_p.name}`（commit `{de.get('git_hash', 'unknown')}`，{fmt(old)}）。"
+                         + ("那次執行沒有記錄套件版本，無法證明兩次生成的影像逐像素相同；" if any(v is None for v in old.values())
+                            else "")
+                         + rerun_gap_text(deg_p, rows) + (f"另外，代理指標在 {d['env'].get('torch', '?')}"
+                         f"（{'GPU' if d['env'].get('cuda_available') else 'CPU'}）上算，真實 mAP 在 {de.get('torch', '?')}"
+                         f"（{'GPU' if de.get('cuda_available') else 'CPU'}）上算，兩者不是同一個環境。"
+                         if d["env"].get("cuda_available") != de.get("cuda_available") else ""))
+    return notes
+
+
 def render_table(d: dict, src_json: Path) -> str:
     rows, corr, env = d["rows"], d["corr"], d["env"]
     out = ["# 表⑤ 場域風險預檢（無標註代理指標）", "",
@@ -205,11 +344,13 @@ def render_table(d: dict, src_json: Path) -> str:
             ok = np.sign(c["rho"]) == meta["expect"]
             ci_has0 = c["ci95"][0] <= 0 <= c["ci95"][1]
             out.append(f"| {gname[g]} | {m} | {c['n']} | {c['rho']:+.3f} | [{c['ci95'][0]:+.2f}, {c['ci95'][1]:+.2f}]"
-                       f"{'（含 0）' if ci_has0 else ''} | {c['p_value']:.4f} | "
-                       f"{'✅' if ok else '⚠️ 相反'}（預期{'正' if meta['expect'] > 0 else '負'}） | {strength(c['rho'])} |")
+                       f"{'（含 0）' if ci_has0 else ''} | {fmt_p(c['p_value'])} | "
+                       f"{('✅（未達顯著）' if ci_has0 else '✅') if ok else '⚠️ 相反'}（預期{'正' if meta['expect'] > 0 else '負'}） | "
+                       f"{strength(c['rho']) if ok else '—（方向相反，不評強度）'} |")
     out += ["", "對 mAP@0.5（次要）的 ρ：" + "；".join(
         f"{m} {corr['all']['map50'][m]['rho']:+.3f}" for m in METRICS if m in corr.get("all", {}).get("map50", {})), ""]
 
+    out += sensitivity_section(rows)
     out += ["## 各條件的指標值", "",
             "| 條件 | 張數 | 無偵測張數 | conf_mean | conf_entropy | feat_fd | 實際 mAP@0.5:0.95 | 實際 mAP@0.5 |",
             "|---|---:|---:|---:|---:|---:|---:|---:|"]
@@ -222,16 +363,15 @@ def render_table(d: dict, src_json: Path) -> str:
 
     out += ["", "## 怎麼解讀（誠實版）", "",
             "- **樣本少且不獨立**：真實子集只有 8 個，而且 CCPD 官方子集彼此有重疊；16 個擾動條件都來自同一批 val 300 張，"
-            "只是退化方式不同。所以 24 個點不是 24 個獨立場域，p 值會偏樂觀，**以 bootstrap 信賴區間為準**。",
+            "只是退化方式不同。所以 24 個點不是 24 個獨立場域。p 值與 bootstrap CI（對資料點做 i.i.d. 重抽）**都假設點獨立，兩者都偏樂觀**，"
+            "CI 只是比 p 值保守一些。共 9 個檢定（3 集合 × 3 指標，另有 mAP@0.5 一組），未做多重比較校正。",
             "- **用途是排序，不是預測精確 mAP**：ρ 衡量「排序一致性」，就算 ρ 高，也只能說「指標差的場域通常比較差」，"
             "不能用它換算出一個 mAP 數字。",
-            "- **相關性弱時的可能原因**：(1) 信心指標在模型「很有把握地框歪」時失效——mAP@0.5:0.95 掉分主要來自框不準"
-            "（見 `reports/failure_analysis.md`），而框不準不一定伴隨低信心；(2) 特徵距離量的是「影像看起來多不一樣」，"
-            "有些變化（例如 Weather）距離大但模型不怕；(3) 真實子集間 mAP 差距小、點又少，排序容易被雜訊翻轉。",
+            *data_notes(d),
             "- **要真的上線用**，需要拿實際場域（不同桿位、路段、時段）的少量標註資料重新驗證門檻。", "",
             "---", "",
             f"**來源**：`{src_json.name}`（指標）＋ `{Path(d['eval_json']).name}`、`{Path(d['deg_json']).name}`（真實 mAP）"
-            f"　**commit**：`{env.get('git_hash', 'unknown')}`　**ultralytics**：{env.get('ultralytics', 'n/a')}", "",
+            f"　**指標計算的 commit**：`{env.get('git_hash', 'unknown')}`（本報告的說明文字可能由之後的 commit 以 `--from-json` 重新產生，數字不變）　**ultralytics**：{env.get('ultralytics', 'n/a')}", "",
             "指標由 `src/risk.py` 直接從 ultralytics 推論結果與 backbone 特徵計算，未讀取任何標註；未經人工調整。"]
     return "\n".join(out) + "\n"
 
@@ -247,6 +387,8 @@ def render_figure(d: dict, out_path: Path) -> None:
     setup_plot_fonts()
     rows = [r for r in d["rows"] if r.get("map50_95") is not None]
     metrics = [m for m in METRICS if any(r.get(m) is not None for r in rows)]
+    bad = collapsed(rows)
+    corr_kept = compute_correlations([r for r in rows if r not in bad]) if bad else {}
     fig, axes = plt.subplots(1, len(metrics), figsize=(5.6 * len(metrics), 5.4))
     axes = np.atleast_1d(axes)
     for ax, m in zip(axes, metrics):
@@ -258,10 +400,17 @@ def render_figure(d: dict, out_path: Path) -> None:
                 for r in pts:
                     ax.annotate(LABELS.get(r["split"], r["split"]).split("（")[0], (r[m], r["map50_95"]),
                                 textcoords="offset points", xytext=(5, 4), fontsize=9, color=PALETTE["text"])
+        for r in bad:   # 崩壞條件標出來：ρ 有一部分是靠它們撐起來的
+            if r.get(m) is not None:
+                ax.annotate(f"{split_label(r['split']).replace('擾動：', '')}（崩壞）", (r[m], r["map50_95"]),
+                            textcoords="offset points", xytext=(-6, 8), ha="right", fontsize=9, color=PALETTE["text"])
         c = d["corr"]["all"]["map50_95"].get(m)
         if c:
-            ax.set_title(f"{METRICS[m]['label']}\nρ={c['rho']:+.2f}  95%CI [{c['ci95'][0]:+.2f}, {c['ci95'][1]:+.2f}]  n={c['n']}",
-                         fontsize=12)
+            t = f"{METRICS[m]['label']}\n全部 ρ={c['rho']:+.2f} [{c['ci95'][0]:+.2f}, {c['ci95'][1]:+.2f}] n={c['n']}"
+            ck = corr_kept["all"]["map50_95"].get(m) if bad else None
+            if ck:
+                t += f"\n剔除崩壞 ρ={ck['rho']:+.2f} [{ck['ci95'][0]:+.2f}, {ck['ci95'][1]:+.2f}] n={ck['n']}"
+            ax.set_title(t, fontsize=11)
         ax.set_xlabel(m, fontsize=12)
         ax.set_ylabel("實際 mAP@0.5:0.95", fontsize=12)
         ax.spines["top"].set_visible(False)
@@ -269,7 +418,7 @@ def render_figure(d: dict, out_path: Path) -> None:
     axes[0].legend(fontsize=10, loc="lower right")
     fig.suptitle(f"表⑤ 場域風險預檢 — {d['exp']}（無標註指標 vs 實際 mAP@0.5:0.95）", fontsize=14)
     fig.text(0.01, 0.01, f"來源: site_risk.json  commit: {d['env'].get('git_hash', 'unknown')}", fontsize=9)
-    fig.tight_layout(rect=(0, 0.03, 1, 0.92))
+    fig.tight_layout(rect=(0, 0.03, 1, 0.90))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
@@ -327,6 +476,11 @@ def main() -> None:
                         n=len(ref_paths), layer=FEAT_LAYER)
 
     truth = load_truth(Path(args.eval_json), Path(args.deg_json))
+    # 表② 有真實 mAP 的擾動條件，影像必須都在 ds 裡；少了就停（例如新 VM 上表② 被跳過、擾動 split 沒重建），
+    # 不默默用較少的點算相關性
+    missing = sorted(k for k in truth if k.startswith("pert_") and k not in splits)
+    if missing:
+        raise SystemExit(f"{ds_root / 'images'} 缺少擾動 split：{missing}（先用 src.perturb 重建，見 notebook Cell 13）")
     rows = []
     for s in splits:
         mc, feats = predict_images(model, list_images(ds_root / "images" / s), args.imgsz, device)
