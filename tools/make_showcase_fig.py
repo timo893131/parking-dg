@@ -98,7 +98,7 @@ def panel_edge(ax):
     for f in ("edge/baseline_cuda_kaggle.json", "edge/physaug_strong_cuda_kaggle.json"):
         rs = {r["format"]: r for r in load(f)["rows"]}
         drops.append(rs["PyTorch FP32"]["acc"]["test_db"]["map50_95"] - rs["TensorRT INT8"]["acc"]["test_db"]["map50_95"])
-    ax.text(0.98, 0.02, f"但 TensorRT INT8 在最難的 DB 子集掉 {min(drops):.3f}–{max(drops):.3f}（兩個模型），見表④",
+    ax.text(0.98, 0.02, f"但 TensorRT INT8 在最難的 DB 子集（前 500 張）掉 {min(drops):.3f}–{max(drops):.3f}（兩個模型），見表④",
             transform=ax.transAxes,
             ha="right", va="bottom", fontsize=8.5, color=TEXT2)
     ax.set_title("③ T4 部署：TensorRT FP16 約 4 倍快、精度幾乎不變（val 500 張）", loc="left", fontsize=12, color=TEXT)
