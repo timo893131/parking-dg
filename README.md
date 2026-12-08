@@ -1,10 +1,47 @@
 # 邊緣車牌偵測：跨場域強健性、部署成本與無標註風險預檢
 
-> 一個 YOLO11n 車牌偵測器在標準條件下 mAP@0.5 = 0.995。這個專案量化它換到暗光、遠距、模糊等真實困難場域後掉了多少分，用有根據的方法嘗試補回來，量測部署到邊緣裝置的速度與精度代價，並且在**不需要標註**的情況下預判新場域的風險。
+> 車牌偵測模型在驗收資料上 mAP@0.5 = 0.995，看起來「已經做完」。這個專案追問三件事：**換到真實的困難場域會掉多少？能不能補回來？部署到邊緣裝置要付出什麼代價？** 並做了一個**不需要標註**就能預判新場域風險的工具。
 
 ![CI](https://github.com/timo893131/parking-dg/actions/workflows/ci.yml/badge.svg)
+![Python](https://img.shields.io/badge/Python-3.11%E2%80%933.13-3776AB?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)
+![YOLO11](https://img.shields.io/badge/Ultralytics-YOLO11n-111F68)
+![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-INT8%20%2F%20FP32-005CED?logo=onnx&logoColor=white)
+![TensorRT](https://img.shields.io/badge/TensorRT-FP16%20%2F%20INT8-76B900?logo=nvidia&logoColor=white)
+![Gradio](https://img.shields.io/badge/Gradio-demo-F97316)
 
-## 結果亮點
+![總覽](results/figs/showcase.png)
+
+## 一分鐘看懂
+
+| | 發現 | 數字 |
+|---|---|---|
+| 🔍 | **飽和的指標會藏住問題**：mAP@0.5 各場域都在 0.949–0.995，改用 mAP@0.5:0.95 才看到過亮／過暗場域掉了 37% | 0.759 → **0.478** |
+| 🛠️ | **物理增強訓練有效**：自己實作的光照／模糊／解析度增強，讓過亮／過暗（DB）、模糊（Blur）兩個真實場域與兩種「訓練時沒看過」的退化都提升；FN、Weather 沒有改善，單一 seed | DB **+0.039**、Blur **+0.036**；雨 L3 **+0.072**、雜訊 L3 **+0.123** |
+| ⚡ | **TensorRT FP16 約 4 倍快、精度不變**：T4 上模型前向 8.05 → 1.99 ms | **3.40–4.05×**，val mAP 變化 ≤ 0.001 |
+| 🧪 | **只看速度會選錯格式**：ONNX 全模型 INT8 速度看起來最快，但實測 mAP 直接歸零；TensorRT INT8 在最難場域也多掉分 | INT8 mAP **0.000** |
+| 📡 | **不用標註預判場域風險**：用 backbone 特徵分佈與訓練集的距離排序新場域，和實際精度高度相關 | 真實子集 Spearman ρ = **−0.88** |
+
+## 用到的技術
+
+| 領域 | 工具與做法 |
+|---|---|
+| 模型訓練 | PyTorch、Ultralytics YOLO11n、config 驅動的訓練管線（每個實驗只覆寫一個欄位）、checkpoint 續跑 |
+| 資料 | CCPD2019（8 個官方場域子集）、manifest 逐檔重建切分、train／test 洩漏檢查 |
+| 強健性 | 第三方 `albumentations` 做測試擾動（5 種 × 3 強度）；numpy／OpenCV 自寫訓練增強與 CLAHE，兩者刻意分開避免洩漏 |
+| 邊緣部署 | ONNX 匯出、ONNX Runtime 靜態 INT8 量化（QDQ、混合精度）、TensorRT FP16／INT8 engine、延遲 p50／p95 量測 |
+| 無標註預檢 | backbone 特徵的 Fréchet 距離、信心分數統計、Spearman ρ ＋ bootstrap 信賴區間、敏感度分析；包成 CLI |
+| 雲端 GPU | Kaggle／Colab T4：用 Kaggle API 自動推送 kernel（程式碼以 git bundle 打包成 private dataset，kernel 裡不需要 GitHub token），一個 notebook 兩個平台共用 |
+| 工程品質 | `pytest`（含用合成資料把整本 notebook 跑完的端到端測試）、GitHub Actions CI、Gradio demo、所有報告由程式從 JSON 產生 |
+| 開發流程 | Claude Code 多 agent 分工（資料、訓練、評估、部署、風險預檢），另設唯讀的審查 agent 在表格定稿前檢查洩漏與措辭 |
+
+## 這個專案在意的事
+
+- **數字可追溯**：每個數字都來自 `results/*.json`，報告由程式產生並附上 commit；沒跑的寫「未測」，不估算
+- **可重現**：seed 0；換到 Kaggle 重跑 baseline 評估，與原始結果逐位數一致
+- **誠實標出限制**：單一 seed、測試子集彼此有重疊、baseline 與新設定的訓練環境不同、事後才加的分析都有註明（見[限制](#限制)）
+
+## 詳細數字與出處
 
 | | 數字 | 出處 |
 |---|---|---|
@@ -162,10 +199,10 @@ python -m src.risk_check path/to/new_site_images/
 src/            資料、訓練、評估（表①②③）、增強、部署量測（表④）、風險預檢（表⑤）、失敗分析、打包
 configs/        base.yaml + 每個實驗只覆寫一個欄位
 notebooks/      colab_runner.ipynb（主要）、KAGGLE_RUNNER.md（baseline 當時的紀錄）
-tools/          notebook 產生器
+tools/          notebook 產生器、Kaggle 執行腳本、README 總覽圖（make_showcase_fig.py）
 results/        唯一的數字來源（json / csv / png）
 reports/        表格（每張都附上來源檔與 commit）
 tests/          單元測試 + notebook 端到端測試
 app.py          Gradio demo
-docs/           面試追問筆記
+docs/           面試追問筆記（interview-notes.md）、履歷條列與 30 秒介紹（resume.md）
 ```
