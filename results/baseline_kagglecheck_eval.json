@@ -1,0 +1,75 @@
+{
+  "exp": "baseline_kagglecheck",
+  "weights": "runs/baseline/weights/best.pt",
+  "env": {
+    "python": "3.13.16",
+    "platform": "linux",
+    "git_hash": "ae9c57e",
+    "torch": "2.11.0+cu130",
+    "cuda_available": true,
+    "gpu": "Tesla T4",
+    "mps_available": false,
+    "ultralytics": "8.4.127",
+    "albumentations": "2.0.8",
+    "opencv": "4.14.0",
+    "numpy": "2.1.3"
+  },
+  "rows": [
+    {
+      "split": "test_base",
+      "map50": 0.995,
+      "map50_95": 0.75945,
+      "precision": 0.99996,
+      "recall": 1.0
+    },
+    {
+      "split": "test_db",
+      "map50": 0.94973,
+      "map50_95": 0.47818,
+      "precision": 0.95432,
+      "recall": 0.9525
+    },
+    {
+      "split": "test_fn",
+      "map50": 0.97412,
+      "map50_95": 0.53155,
+      "precision": 0.97217,
+      "recall": 0.97809
+    },
+    {
+      "split": "test_rotate",
+      "map50": 0.99393,
+      "map50_95": 0.6578,
+      "precision": 0.99329,
+      "recall": 0.9935
+    },
+    {
+      "split": "test_tilt",
+      "map50": 0.99467,
+      "map50_95": 0.58638,
+      "precision": 0.99357,
+      "recall": 0.9945
+    },
+    {
+      "split": "test_weather",
+      "map50": 0.995,
+      "map50_95": 0.74873,
+      "precision": 0.99996,
+      "recall": 1.0
+    },
+    {
+      "split": "test_blur",
+      "map50": 0.97891,
+      "map50_95": 0.57144,
+      "precision": 0.98294,
+      "recall": 0.985
+    },
+    {
+      "split": "test_challenge",
+      "map50": 0.99182,
+      "map50_95": 0.63251,
+      "precision": 0.99401,
+      "recall": 0.99599
+    }
+  ]
+}

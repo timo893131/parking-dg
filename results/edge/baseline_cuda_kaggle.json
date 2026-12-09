@@ -1,0 +1,103 @@
+{
+  "tag": "baseline",
+  "weights": "runs/baseline/weights/best.pt",
+  "preprocess": null,
+  "device": "cuda",
+  "env": {
+    "python": "3.13.16",
+    "platform": "linux",
+    "git_hash": "ae9c57e",
+    "torch": "2.11.0+cu130",
+    "cuda_available": true,
+    "gpu": "Tesla T4",
+    "mps_available": false,
+    "ultralytics": "8.4.127",
+    "albumentations": "2.0.8",
+    "opencv": "4.14.0",
+    "numpy": "2.1.3",
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+    "cpu_count": 4,
+    "threads": null,
+    "onnxruntime": "1.32.0",
+    "tensorrt": "11.5.0.63"
+  },
+  "map_subsets": {
+    "val": "val 前 500 張",
+    "test_db": "test_db 前 500 張"
+  },
+  "imgsz": 640,
+  "rows": [
+    {
+      "format": "PyTorch FP32",
+      "device": "cuda",
+      "threads": null,
+      "file": "best.pt",
+      "size_mb": 5.45,
+      "p50_ms": 8.051,
+      "p95_ms": 8.994,
+      "mean_ms": 8.08,
+      "fps": 123.8,
+      "warmup": 20,
+      "runs": 200,
+      "acc": {
+        "val": {
+          "map50": 0.995,
+          "map50_95": 0.68994
+        },
+        "test_db": {
+          "map50": 0.99069,
+          "map50_95": 0.64512
+        }
+      },
+      "note": ""
+    },
+    {
+      "format": "TensorRT FP16",
+      "device": "cuda",
+      "threads": null,
+      "file": "best_trt_fp16.engine",
+      "size_mb": 51.16,
+      "p50_ms": 1.989,
+      "p95_ms": 3.489,
+      "mean_ms": 2.155,
+      "fps": 464.1,
+      "warmup": 20,
+      "runs": 200,
+      "acc": {
+        "val": {
+          "map50": 0.995,
+          "map50_95": 0.69097
+        },
+        "test_db": {
+          "map50": 0.99069,
+          "map50_95": 0.64349
+        }
+      },
+      "note": ""
+    },
+    {
+      "format": "TensorRT INT8",
+      "device": "cuda",
+      "threads": null,
+      "file": "best_trt_int8.engine",
+      "size_mb": 49.28,
+      "p50_ms": 2.147,
+      "p95_ms": 4.121,
+      "mean_ms": 2.4,
+      "fps": 416.7,
+      "warmup": 20,
+      "runs": 200,
+      "acc": {
+        "val": {
+          "map50": 0.995,
+          "map50_95": 0.68408
+        },
+        "test_db": {
+          "map50": 0.98926,
+          "map50_95": 0.56201
+        }
+      },
+      "note": "校正：train 前 300 張"
+    }
+  ]
+}

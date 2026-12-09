@@ -1,0 +1,5 @@
+names:
+  0: plate
+path: /kaggle/temp/ds
+train: images/edge_db500
+val: images/edge_db500

@@ -18,3 +18,9 @@ smoke:
   batch: 8
   workers: 2
   ds_root: workspace/ds_synth
+
+# ---- 表③ 唯一允許在實驗之間變動的區塊 -------------------------------------
+# baseline 兩者皆 null = ultralytics 預設管線，跟 Kaggle 上訓練的 baseline 相同。
+# 每個 exp_*.yaml 只能改其中「一個」欄位（一次只改一個因素），其餘超參一律繼承本檔。
+physaug: null      # null | v1 | strong   —— 訓練期物理增強，參數見 src/augment.py PRESETS
+preprocess: null   # null | clahe         —— 輸入前處理，訓練與測試都套用

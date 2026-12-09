@@ -114,6 +114,12 @@ def env_info() -> dict[str, Any]:
         info["ultralytics"] = ultralytics.__version__
     except ImportError:
         pass
+    # 表② 的擾動結果會隨這幾個套件的實作而變（見 reports/table2_degradation.md 的再現性一節），一併記錄
+    for mod, key in (("albumentations", "albumentations"), ("cv2", "opencv"), ("numpy", "numpy")):
+        try:
+            info[key] = __import__(mod).__version__
+        except ImportError:
+            pass
     return info
 
 
